@@ -21,8 +21,7 @@ final class WebPageIdentity {
             ActiveRenderIdentity owner, String documentRoute, byte[] documentNavigation) {
         this.owner = owner;
         this.documentRoute = documentRoute;
-        this.documentFingerprint =
-                DiagnosticPolicy.routeFingerprint(DiagnosticPolicy.routeKey(documentRoute));
+        this.documentFingerprint = PageRoute.fingerprintOf(documentRoute);
         this.profile =
                 WebDisplayProfile.matchRouteFingerprints(
                         owner.appId, owner.routeFingerprint, documentFingerprint);

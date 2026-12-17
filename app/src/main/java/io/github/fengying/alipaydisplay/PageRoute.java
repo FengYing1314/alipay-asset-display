@@ -1,5 +1,9 @@
 package io.github.fengying.alipaydisplay;
 
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
 /** Web 与 Cube 共用的业务页面标识。版本变化不改变容器和路由的含义。 */
 enum PageRoute {
     TOTAL_ASSETS(
@@ -28,5 +32,44 @@ enum PageRoute {
 
     boolean matches(String appId, String fingerprint) {
         return this.appId.equals(appId) && this.fingerprint.equals(fingerprint);
+    }
+
+    static boolean validAppId(String appId) {
+        return appId != null && appId.matches("(?:[0-9]{8}|[0-9]{16})");
+    }
+
+    static String fingerprintOf(String uri) {
+        return hexDigest(routeKey(uri));
+    }
+
+    /** 仅用摘要比较路由；查询参数、fragment及原始URL不保留也不输出。 */
+    static byte[] routeKey(String value) {
+        if (value == null || value.isEmpty() || value.length() > 8192) return null;
+        try {
+            URI uri = new URI(value).normalize();
+            if (uri.isOpaque() || uri.getRawPath() == null || uri.getRawUserInfo() != null)
+                return null;
+            String route =
+                    String.valueOf(uri.getScheme())
+                            + ":"
+                            + String.valueOf(uri.getRawAuthority())
+                            + String.valueOf(uri.getRawPath());
+            return MessageDigest.getInstance("SHA-256")
+                    .digest(route.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    static String hexDigest(byte[] key) {
+        if (key == null || key.length != 32) return "unknown";
+        char[] hex = "0123456789abcdef".toCharArray();
+        char[] output = new char[64];
+        for (int i = 0; i < key.length; i++) {
+            int value = key[i] & 0xff;
+            output[i * 2] = hex[value >>> 4];
+            output[i * 2 + 1] = hex[value & 0xf];
+        }
+        return new String(output);
     }
 }

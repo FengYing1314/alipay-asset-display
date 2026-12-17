@@ -56,21 +56,19 @@ public class DiagnosticPolicyTest {
     @Test
     public void routeComparisonDiscardsQueryAndFragmentButDetectsPageChanges() {
         byte[] original =
-                DiagnosticPolicy.routeKey(
-                        "https://example.invalid/pages/assets?private=one#secret");
+                PageRoute.routeKey("https://example.invalid/pages/assets?private=one#secret");
         assertTrue(
                 DiagnosticPolicy.sameRoute(
                         original,
-                        DiagnosticPolicy.routeKey(
+                        PageRoute.routeKey(
                                 "https://example.invalid/pages/assets?private=two#other")));
         assertFalse(
                 DiagnosticPolicy.sameRoute(
                         original,
-                        DiagnosticPolicy.routeKey(
-                                "https://example.invalid/pages/detail?private=one")));
-        assertFalse(DiagnosticPolicy.sameRoute(original, DiagnosticPolicy.routeKey(null)));
-        assertNull(DiagnosticPolicy.routeKey("not a URI with spaces"));
-        assertNull(DiagnosticPolicy.routeKey("opaque:private"));
+                        PageRoute.routeKey("https://example.invalid/pages/detail?private=one")));
+        assertFalse(DiagnosticPolicy.sameRoute(original, PageRoute.routeKey(null)));
+        assertNull(PageRoute.routeKey("not a URI with spaces"));
+        assertNull(PageRoute.routeKey("opaque:private"));
     }
 
     @Test
@@ -106,20 +104,20 @@ public class DiagnosticPolicyTest {
     @Test
     public void routeLogsUseFixedCategoriesAndOnlyDigestBytes() {
         String uri = "https://example.invalid/pages/assets?private=one#secret";
-        String fingerprint = DiagnosticPolicy.routeFingerprint(DiagnosticPolicy.routeKey(uri));
+        String fingerprint = PageRoute.hexDigest(PageRoute.routeKey(uri));
         assertTrue(fingerprint.matches("[0-9a-f]{64}"));
         assertFalse(fingerprint.contains("private"));
         assertEquals(
                 fingerprint,
-                DiagnosticPolicy.routeFingerprint(
-                        DiagnosticPolicy.routeKey(
+                PageRoute.hexDigest(
+                        PageRoute.routeKey(
                                 "https://example.invalid/pages/assets?private=two#other")));
         assertEquals("https", DiagnosticPolicy.routeCategory(uri));
         assertEquals("relative", DiagnosticPolicy.routeCategory("/pages/assets?private=one"));
         assertEquals("other-hierarchical", DiagnosticPolicy.routeCategory("custom://host/page"));
         assertEquals("invalid", DiagnosticPolicy.routeCategory("opaque:private"));
-        assertNull(DiagnosticPolicy.routeKey("https://username:password@example.invalid/path"));
-        assertEquals("unknown", DiagnosticPolicy.routeFingerprint(new byte[3]));
+        assertNull(PageRoute.routeKey("https://username:password@example.invalid/path"));
+        assertEquals("unknown", PageRoute.hexDigest(new byte[3]));
     }
 
     @Test

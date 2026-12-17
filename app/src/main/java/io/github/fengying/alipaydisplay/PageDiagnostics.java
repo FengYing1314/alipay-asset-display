@@ -703,7 +703,7 @@ final class PageDiagnostics {
                     DiagnosticPolicy.version(version),
                     DiagnosticPolicy.versionState(version),
                     DiagnosticPolicy.versionFingerprint(version),
-                    DiagnosticPolicy.routeKey(route),
+                    PageRoute.routeKey(route),
                     DiagnosticPolicy.routeCategory(route),
                     readExistingMainPackage(app, appId));
         } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -938,7 +938,7 @@ final class PageDiagnostics {
                     + " routeCategory="
                     + routeCategory
                     + " routeFingerprint="
-                    + DiagnosticPolicy.routeFingerprint(route)
+                    + PageRoute.hexDigest(route)
                     + " metadataSource=host-app-api";
         }
 

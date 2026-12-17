@@ -86,9 +86,7 @@ final class DiagnosticPolicy {
 
     /** 仅供固定的App.getAppId API返回值使用，禁止用于DOM或其他账户字段。 */
     static String appId(Object value) {
-        return value instanceof String text && text.matches("(?:[0-9]{8}|[0-9]{16})")
-                ? text
-                : "unknown";
+        return value instanceof String text && PageRoute.validAppId(text) ? text : "unknown";
     }
 
     static String appIdState(Object value) {
@@ -147,7 +145,7 @@ final class DiagnosticPolicy {
     static String versionFingerprint(Object value) {
         if (!(value instanceof String text) || text.length() > 256) return "unknown";
         try {
-            return routeFingerprint(
+            return PageRoute.hexDigest(
                     MessageDigest.getInstance("SHA-256")
                             .digest(text.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception ignored) {
@@ -212,29 +210,10 @@ final class DiagnosticPolicy {
         return ancestors.length() == 0 ? "root" : ancestors.toString();
     }
 
-    /** 仅用摘要比较路由；查询参数、fragment及原始URL不保留也不输出。 */
-    static byte[] routeKey(String value) {
-        if (value == null || value.isEmpty() || value.length() > 8192) return null;
-        try {
-            URI uri = new URI(value).normalize();
-            if (uri.isOpaque() || uri.getRawPath() == null || uri.getRawUserInfo() != null)
-                return null;
-            String route =
-                    String.valueOf(uri.getScheme())
-                            + ":"
-                            + String.valueOf(uri.getRawAuthority())
-                            + String.valueOf(uri.getRawPath());
-            return MessageDigest.getInstance("SHA-256")
-                    .digest(route.getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
     static String routeCategory(String value) {
         if (value == null) return "missing";
         if (value.isEmpty()) return "empty";
-        if (routeKey(value) == null) return "invalid";
+        if (PageRoute.routeKey(value) == null) return "invalid";
         try {
             String scheme = new URI(value).getScheme();
             if (scheme == null) return "relative";
@@ -246,18 +225,6 @@ final class DiagnosticPolicy {
         } catch (Exception ignored) {
             return "invalid";
         }
-    }
-
-    static String routeFingerprint(byte[] key) {
-        if (key == null || key.length != 32) return "unknown";
-        char[] hex = "0123456789abcdef".toCharArray();
-        char[] output = new char[64];
-        for (int i = 0; i < key.length; i++) {
-            int value = key[i] & 0xff;
-            output[i * 2] = hex[value >>> 4];
-            output[i * 2 + 1] = hex[value & 0xf];
-        }
-        return new String(output);
     }
 
     static boolean sameRoute(byte[] first, byte[] second) {

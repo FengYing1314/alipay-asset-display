@@ -19,8 +19,8 @@ enum WebDisplayProfile {
     static WebDisplayProfile match(String appId, String activityRoute, String documentRoute) {
         return matchRouteFingerprints(
                 appId,
-                DiagnosticPolicy.routeFingerprint(DiagnosticPolicy.routeKey(activityRoute)),
-                DiagnosticPolicy.routeFingerprint(DiagnosticPolicy.routeKey(documentRoute)));
+                PageRoute.fingerprintOf(activityRoute),
+                PageRoute.fingerprintOf(documentRoute));
     }
 
     static WebDisplayProfile matchRouteFingerprints(
@@ -33,7 +33,7 @@ enum WebDisplayProfile {
     }
 
     static boolean acceptsDocument(String route) {
-        String proof = DiagnosticPolicy.routeFingerprint(DiagnosticPolicy.routeKey(route));
+        String proof = PageRoute.fingerprintOf(route);
         for (WebDisplayProfile profile : values())
             if (profile.route.fingerprint.equals(proof)) return true;
         return false;

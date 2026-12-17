@@ -68,9 +68,9 @@ final class ActiveRenderIdentity {
         Object uri = activity.getClass().getMethod("getCurrentUri").invoke(activity);
         if (page == null
                 || !(id instanceof String appId)
-                || "unknown".equals(DiagnosticPolicy.appId(appId))
+                || !PageRoute.validAppId(appId)
                 || !(uri instanceof String route)) return null;
-        byte[] routeKey = DiagnosticPolicy.routeKey(route);
+        byte[] routeKey = PageRoute.routeKey(route);
         if (routeKey == null) return null;
         ClassLoader loader = page.getClass().getClassLoader();
         Class<?> pageApi = Class.forName("com.alibaba.ariver.app.api.Page", false, loader);
@@ -98,7 +98,7 @@ final class ActiveRenderIdentity {
                 appId,
                 readResourceVersion(app),
                 route,
-                DiagnosticPolicy.routeFingerprint(routeKey),
+                PageRoute.hexDigest(routeKey),
                 hashFullNavigation(route));
     }
 
