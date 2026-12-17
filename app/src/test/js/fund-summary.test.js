@@ -376,6 +376,115 @@ function fixtureWithIncome() {
   };
 }
 
+function fixtureWithAllIncomes() {
+  const f = fixtureWithIncome();
+  function addColumn(index, name, values, outer, inner) {
+    const title = f.element('DIV', {}, f.text(name));
+    const number = f.element(
+      'SPAN',
+      { role: 'text', class: 'wu-alisans-number', 'aria-label': inner },
+      ...values.map((v) => f.element('SPAN', { 'aria-hidden': 'true' }, f.text(v))),
+    );
+    const scope = f.element('DIV', { 'aria-label': outer }, number);
+    f.details.replace(f.details.children[index], f.element('DIV', {}, title, scope));
+    return { title, scope, number, output: () => scope.children[1]?.textContent };
+  }
+  return {
+    ...f,
+    holding: addColumn(
+      1,
+      '持有收益(元)',
+      ['−', '2', ',', '345', '.', '67'],
+      '-2345.67',
+      '-2345.67',
+    ),
+    cumulative: addColumn(
+      2,
+      '累计收益(元)',
+      ['−', '55', ',', '222', '.', '99'],
+      '-55222.99',
+      '-55222.99',
+    ),
+    applyColumns: (incomes, revision = f.command.revision) =>
+      f.apply({ amounts: { ...f.command.amounts, ...incomes }, revision }),
+  };
+}
+
+test('持有与累计收益独立配置，单列留空不改变其他列或持仓', () => {
+  const f = fixtureWithAllIncomes();
+  const incomes = { fundHoldingIncome: '+123.45', fundCumulativeIncome: '-1,234.56' };
+  const before = f.holding.number.textContent;
+  const result = f.applyColumns(incomes);
+  assert.equal(result.applied, 1);
+  assert.equal(result.targets, 1);
+  assert.equal(f.incomeOutput(), undefined);
+  assert.equal(f.holding.output(), '+123.45');
+  assert.equal(f.cumulative.output(), '-1,234.56');
+  assert.equal(f.cumulative.scope.getAttribute('aria-label'), '-1234.56');
+  assert.equal(f.cumulative.number.getAttribute('aria-label'), '-1234.56');
+  assert.equal(f.holding.number.textContent, before);
+  assert.equal(f.applyColumns({ ...incomes, fundHoldingIncome: '' }).status, 'revision-conflict');
+  const revision = '9007199254740994';
+  f.applyColumns({ ...incomes, fundHoldingIncome: '', fundIncome: '0.00' }, revision);
+  assert.equal(f.incomeOutput()?.textContent, '0.00');
+  assert.equal(f.holding.output(), undefined);
+  assert.equal(f.holding.number.style.getPropertyValue('display'), '');
+  assert.equal(f.holding.scope.getAttribute('aria-label'), '-2345.67');
+  assert.equal(f.holding.number.getAttribute('aria-label'), '-2345.67');
+  assert.equal(f.cumulative.output(), '-1,234.56');
+  assert.equal(f.holdingText.nodeValue, '987.65');
+  assert.equal(f.button.textContent, '23.45');
+  assert.equal(f.stop({ revision }).restored, 1);
+  assert.equal(f.cumulative.output(), undefined);
+  assert.equal(f.cumulative.scope.getAttribute('aria-label'), '-55222.99');
+  assert.equal(f.cumulative.number.getAttribute('aria-label'), '-55222.99');
+  assert.equal(f.memory().fieldsCleared, true);
+});
+
+test('单列标题错位、读屏不一致或隐藏时不影响其他列', () => {
+  for (const mutate of [
+    (f) => (f.holding.title.firstChild.nodeValue = '累计收益(元)'),
+    (f) => (f.holding.title.firstChild.nodeValue = '持有收益率'),
+    (f) => f.holding.title.appendChild(f.element('DIV')),
+    (f) => f.holding.scope.setAttribute('aria-label', '10.00'),
+    (f) => f.holding.number.setAttribute('aria-label', '-30.00'),
+    (f) => f.holding.number.setAttribute('aria-label', '-2,345.67'),
+    (f) => (f.holding.number.children[0].firstChild.nodeValue = '-'),
+    (f) => (f.holding.number.children[2].firstChild.nodeValue = '.'),
+    (f) => (f.holding.number.children[3].firstChild.nodeValue = '34'),
+    (f) => f.holding.scope.setAttribute('aria-hidden', 'true'),
+  ]) {
+    const f = fixtureWithAllIncomes();
+    mutate(f);
+    f.applyColumns({
+      fundIncome: '+1.00',
+      fundHoldingIncome: '+2.00',
+      fundCumulativeIncome: '+3.00',
+    });
+    assert.equal(f.incomeOutput()?.textContent, '+1.00');
+    assert.equal(f.holding.output(), undefined);
+    assert.equal(f.holding.number.style.getPropertyValue('display'), '');
+    assert.equal(f.cumulative.output(), '+3.00');
+  }
+});
+
+test('停用归还末列时触发隐藏，已归还的前两列和主金额均重新遮挡', () => {
+  const f = fixtureWithAllIncomes();
+  f.applyColumns({
+    fundIncome: '+1.00',
+    fundHoldingIncome: '+2.00',
+    fundCumulativeIncome: '+3.00',
+  });
+  f.cumulative.number.afterAttribute = (name, value) => {
+    if (name === 'style' && value === '') f.eye.setAttribute('aria-label', '显示金额');
+  };
+  assert.equal(f.stop().masked, 1);
+  for (const number of [f.number, f.income, f.holding.number, f.cumulative.number]) {
+    assert.equal(number.style.getPropertyValue('display'), 'none');
+    assert.doesNotMatch(number.getAttribute('aria-label'), /[0-9]/);
+  }
+});
+
 test('昨日收益只改首列显示和双 aria，允许正负和零，留空归还宿主', () => {
   const f = fixtureWithIncome();
   assert.equal(f.apply().applied, 1);
@@ -469,6 +578,21 @@ test('收益停用恢复样式时同步隐藏，不露出原数字', () => {
     if (name === 'style' && value === '') f.eye.setAttribute('aria-label', '显示金额');
   };
   f.stop();
+  assert.equal(f.incomeOutput(), undefined);
+  assert.equal(f.income.style.getPropertyValue('display'), 'none');
+  assert.equal(f.income.getAttribute('aria-label'), '****');
+  assert.equal(f.incomeScope.getAttribute('aria-label'), '****');
+});
+
+test('主金额停用归还期间触发隐藏，收益也不能还原', () => {
+  const f = fixtureWithIncome();
+  f.applyIncome('+8.80');
+  f.scope.afterAttribute = (name, value) => {
+    if (name === 'aria-label' && value === '总金额1234.56元')
+      f.eye.setAttribute('aria-label', '显示金额');
+  };
+  const result = f.stop();
+  assert.equal(result.masked, 1);
   assert.equal(f.incomeOutput(), undefined);
   assert.equal(f.income.style.getPropertyValue('display'), 'none');
   assert.equal(f.income.getAttribute('aria-label'), '****');
