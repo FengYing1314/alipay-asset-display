@@ -47,7 +47,7 @@ public final class DisplayConfig {
                 new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.US));
         formatter.setRoundingMode(RoundingMode.UNNECESSARY);
         if (kind.isIncome() && number.signum() > 0) formatter.setPositivePrefix("+");
-        return formatter.format(number);
+        return formatter.format(number) + (kind.isRate() ? "%" : "");
     }
 
     /** 接受普通十进制输入，禁止隐式舍入、正负号、逗号和科学计数法。 */
@@ -114,6 +114,8 @@ public final class DisplayConfig {
         TOTAL("total", false),
         WEALTH_INCOME("wealthIncome", true),
         TOTAL_INCOME("totalIncome", true),
+        TOTAL_MONTH_INCOME("totalMonthIncome", true),
+        TOTAL_YEAR_RATE("totalYearRate", true),
         FUND_INCOME("fundIncome", true),
         FUND_HOLDING_INCOME("fundHoldingIncome", true),
         FUND_CUMULATIVE_INCOME("fundCumulativeIncome", true),
@@ -133,6 +135,10 @@ public final class DisplayConfig {
 
         public boolean isIncome() {
             return income;
+        }
+
+        public boolean isRate() {
+            return this == TOTAL_YEAR_RATE;
         }
 
         String defaultAmount() {

@@ -177,10 +177,13 @@ public final class SettingsActivity extends Activity implements ModuleApp.Listen
                 amounts.put(kind, kind.normalize(settings.getAmountText(kind)));
                 settings.setAmountError(kind, null);
             } catch (IllegalArgumentException error) {
-                int message =
-                        kind.isIncome()
-                                ? R.string.settings_invalid_income
-                                : R.string.settings_invalid_amount;
+                int message = R.string.settings_invalid_amount;
+                if (kind.isIncome()) {
+                    message =
+                            kind.isRate()
+                                    ? R.string.settings_invalid_rate
+                                    : R.string.settings_invalid_income;
+                }
                 settings.setAmountError(kind, getString(message));
                 settings.setSaveStatus(R.string.settings_save_invalid);
                 return;

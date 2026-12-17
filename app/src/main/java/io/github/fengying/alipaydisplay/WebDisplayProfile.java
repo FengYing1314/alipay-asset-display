@@ -76,4 +76,14 @@ enum WebDisplayProfile {
             if (profile.routeFingerprint.equals(proof)) return true;
         return false;
     }
+
+    boolean acceptsField(DisplayConfig.Kind kind) {
+        return switch (kind) {
+            case BALANCE, YUEBAO, FUND, TOTAL -> true;
+            case WEALTH_INCOME -> false;
+            case TOTAL_INCOME, TOTAL_MONTH_INCOME, TOTAL_YEAR_RATE -> this == TOTAL_ASSETS;
+            case FUND_INCOME, FUND_HOLDING_INCOME, FUND_CUMULATIVE_INCOME -> this == FUND;
+            case YUEBAO_CUMULATIVE_INCOME -> this == YUEBAO;
+        };
+    }
 }

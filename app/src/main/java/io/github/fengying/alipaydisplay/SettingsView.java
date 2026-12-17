@@ -3,10 +3,15 @@ package io.github.fengying.alipaydisplay;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Insets;
+import android.graphics.Rect;
 import android.os.Build;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.WindowInsets;
@@ -20,12 +25,14 @@ import android.widget.TextView;
 
 import io.github.fengying.alipaydisplay.DisplayConfig.Kind;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.Objects;
 
 /** 设置页的布局与交互呈现，不持有框架服务或配置存储。 */
 final class SettingsView extends FrameLayout {
     private final EnumMap<Kind, EditText> amounts = new EnumMap<>(Kind.class);
+    private final EnumMap<Kind, IncomeGroup> incomeGroups = new EnumMap<>(Kind.class);
     private final LinearLayout content;
     private final Switch enabled;
     private final Switch diagnostics;
@@ -36,7 +43,6 @@ final class SettingsView extends FrameLayout {
     private final View advancedContent;
     private Runnable onEdited = () -> {};
     private Runnable onSave = () -> {};
-    private boolean advancedExpanded;
 
     public SettingsView(Context context) {
         super(context);
@@ -56,10 +62,15 @@ final class SettingsView extends FrameLayout {
         enabled.setOnCheckedChangeListener((button, checked) -> onEdited.run());
         diagnostics.setOnCheckedChangeListener(
                 (button, checked) -> {
-                    updateAdvancedToggleLabel();
+                    updateAdvancedToggle();
                     onEdited.run();
                 });
-        advancedToggle.setOnClickListener(view -> setAdvancedExpanded(!advancedExpanded));
+        advancedToggle.setOnClickListener(
+                view -> {
+                    advancedContent.setVisibility(
+                            advancedContent.getVisibility() == VISIBLE ? GONE : VISIBLE);
+                    updateAdvancedToggle();
+                });
         saveButton.setOnClickListener(view -> onSave.run());
         saveButton.setBackgroundTintList(null);
         saveButton.setTextColor(
@@ -84,10 +95,9 @@ final class SettingsView extends FrameLayout {
                         0,
                         MeasureSpec.getSize(widthMeasureSpec)
                                 - getPaddingLeft()
-                                - getPaddingRight()
-                                - toPixels(40));
+                                - getPaddingRight());
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) content.getLayoutParams();
-        params.width = Math.min(toPixels(600), available);
+        params.width = Math.min(toPixels(632), available);
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
 
@@ -107,9 +117,7 @@ final class SettingsView extends FrameLayout {
 
     void setDiagnosticsEnabled(boolean value) {
         diagnostics.setChecked(value);
-        // 已开启的诊断保持可见；折叠只改变呈现，不改变开关或草稿。
-        if (value) setAdvancedExpanded(true);
-        updateAdvancedToggleLabel();
+        updateAdvancedToggle();
     }
 
     String getAmountText(Kind kind) {
@@ -123,7 +131,14 @@ final class SettingsView extends FrameLayout {
     void setAmountError(Kind kind, String message) {
         EditText input = amounts.get(kind);
         input.setError(message);
-        if (message != null) input.requestFocus();
+        if (message == null) return;
+        IncomeGroup group = incomeGroups.get(kind);
+        if (group != null) group.setExpanded(true);
+        input.requestFocus();
+        input.post(
+                () ->
+                        input.requestRectangleOnScreen(
+                                new Rect(0, 0, input.getWidth(), input.getHeight())));
     }
 
     void setFrameworkStatus(CharSequence message, boolean connected) {
@@ -154,53 +169,99 @@ final class SettingsView extends FrameLayout {
     // 控件绑定与布局辅助
 
     private void bindAmountInputs() {
-        bindAmountInput(Kind.BALANCE, R.id.settings_amount_balance, R.string.settings_balance);
-        bindAmountInput(Kind.YUEBAO, R.id.settings_amount_yuebao, R.string.settings_yuebao);
-        bindAmountInput(Kind.FUND, R.id.settings_amount_fund, R.string.settings_fund);
-        bindAmountInput(Kind.TOTAL, R.id.settings_amount_total, R.string.settings_total);
+        bindAmountInput(
+                Kind.BALANCE, R.id.settings_amount_balance, R.string.settings_balance, null);
+        bindAmountInput(Kind.YUEBAO, R.id.settings_amount_yuebao, R.string.settings_yuebao, null);
+        bindAmountInput(Kind.FUND, R.id.settings_amount_fund, R.string.settings_fund, null);
+        bindAmountInput(Kind.TOTAL, R.id.settings_amount_total, R.string.settings_total, null);
+
+        IncomeGroup wealth = new IncomeGroup(R.string.settings_wealth_group);
         bindAmountInput(
                 Kind.WEALTH_INCOME,
                 R.id.settings_amount_wealth_income,
-                R.string.settings_wealth_income);
+                R.string.settings_yesterday_income,
+                wealth);
+
+        IncomeGroup total = new IncomeGroup(R.string.settings_total_group);
         bindAmountInput(
                 Kind.TOTAL_INCOME,
                 R.id.settings_amount_total_income,
-                R.string.settings_total_income);
+                R.string.settings_yesterday_income,
+                total);
         bindAmountInput(
-                Kind.FUND_INCOME, R.id.settings_amount_fund_income, R.string.settings_fund_income);
+                Kind.TOTAL_MONTH_INCOME,
+                R.id.settings_amount_total_month_income,
+                R.string.settings_month_income,
+                total);
+        bindAmountInput(
+                Kind.TOTAL_YEAR_RATE,
+                R.id.settings_amount_total_year_rate,
+                R.string.settings_year_rate,
+                total);
+
+        IncomeGroup fund = new IncomeGroup(R.string.settings_fund_group);
+        bindAmountInput(
+                Kind.FUND_INCOME,
+                R.id.settings_amount_fund_income,
+                R.string.settings_yesterday_income,
+                fund);
         bindAmountInput(
                 Kind.FUND_HOLDING_INCOME,
                 R.id.settings_amount_fund_holding_income,
-                R.string.settings_fund_holding_income);
+                R.string.settings_holding_income,
+                fund);
         bindAmountInput(
                 Kind.FUND_CUMULATIVE_INCOME,
                 R.id.settings_amount_fund_cumulative_income,
-                R.string.settings_fund_cumulative_income);
+                R.string.settings_cumulative_income,
+                fund);
+
+        IncomeGroup yuebao = new IncomeGroup(R.string.settings_yuebao_group);
         bindAmountInput(
                 Kind.YUEBAO_CUMULATIVE_INCOME,
                 R.id.settings_amount_yuebao_cumulative_income,
-                R.string.settings_yuebao_cumulative_income);
+                R.string.settings_cumulative_income,
+                yuebao);
         amounts.get(Kind.YUEBAO_CUMULATIVE_INCOME).setImeOptions(EditorInfo.IME_ACTION_DONE);
     }
 
-    private void bindAmountInput(Kind kind, int inputId, int labelId) {
-        LinearLayout group =
-                findViewById(
-                        kind.isIncome() ? R.id.settings_income_rows : R.id.settings_amount_rows);
-        View row =
-                LayoutInflater.from(getContext())
-                        .inflate(R.layout.item_settings_amount, group, false);
-        group.addView(row);
+    private void bindAmountInput(Kind kind, int inputId, int labelId, IncomeGroup group) {
+        LinearLayout parent =
+                group == null ? findViewById(R.id.settings_amount_rows) : group.fields;
+        LinearLayout row =
+                (LinearLayout)
+                        LayoutInflater.from(getContext())
+                                .inflate(R.layout.item_settings_amount, parent, false);
+        parent.addView(row);
         TextView label = row.findViewById(R.id.settings_amount_label);
         EditText input = row.findViewById(R.id.settings_amount_input);
         input.setId(inputId);
         input.setBackgroundTintList(null);
-        if (kind.isIncome()) {
-            input.setInputType(input.getInputType() | InputType.TYPE_NUMBER_FLAG_SIGNED);
-            input.setHint(R.string.settings_income_placeholder);
-        }
         label.setText(labelId);
         label.setLabelFor(inputId);
+        if (group != null) {
+            incomeGroups.put(kind, group);
+            group.inputs.add(input);
+            input.setInputType(input.getInputType() | InputType.TYPE_NUMBER_FLAG_SIGNED);
+            input.setHint(
+                    kind.isRate()
+                            ? R.string.settings_rate_placeholder
+                            : R.string.settings_income_placeholder);
+            group.updateSummary();
+        }
+        // 窄屏或大字体改为上下排列，输入框独占整行。
+        if (getResources().getConfiguration().screenWidthDp < 340
+                || getResources().getConfiguration().fontScale > 1.15f) {
+            row.setOrientation(LinearLayout.VERTICAL);
+            label.setLayoutParams(
+                    new LinearLayout.LayoutParams(
+                            LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams params =
+                    new LinearLayout.LayoutParams(
+                            LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            params.topMargin = toPixels(4);
+            input.setLayoutParams(params);
+        }
         input.addTextChangedListener(
                 new TextWatcher() {
                     @Override
@@ -213,25 +274,31 @@ final class SettingsView extends FrameLayout {
 
                     @Override
                     public void afterTextChanged(Editable value) {
+                        if (group != null) group.updateSummary();
                         onEdited.run();
                     }
                 });
         amounts.put(kind, input);
     }
 
-    private void setAdvancedExpanded(boolean expanded) {
-        advancedExpanded = expanded;
-        advancedContent.setVisibility(expanded ? VISIBLE : GONE);
-        updateAdvancedToggleLabel();
+    private void updateAdvancedToggle() {
+        advancedToggle.setText(
+                diagnostics.isChecked()
+                        ? R.string.settings_advanced_active
+                        : R.string.settings_advanced);
+        updateDisclosure(advancedToggle, advancedContent);
     }
 
-    private void updateAdvancedToggleLabel() {
-        advancedToggle.setText(
-                advancedExpanded
-                        ? R.string.settings_advanced_collapse
-                        : diagnostics.isChecked()
-                                ? R.string.settings_advanced_active
-                                : R.string.settings_advanced_expand);
+    private void updateDisclosure(Button toggle, View fields) {
+        boolean expanded = fields.getVisibility() == VISIBLE;
+        toggle.setActivated(expanded);
+        toggle.setContentDescription(
+                getContext()
+                        .getString(
+                                expanded
+                                        ? R.string.settings_group_collapse
+                                        : R.string.settings_group_expand,
+                                toggle.getText()));
     }
 
     private void applyWindowInsets() {
@@ -252,5 +319,57 @@ final class SettingsView extends FrameLayout {
 
     private int toPixels(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    /** 折叠只改变可见性，未保存的输入仍参与摘要与校验。 */
+    private final class IncomeGroup {
+        final String title;
+        final Button toggle;
+        final LinearLayout fields;
+        final ArrayList<EditText> inputs = new ArrayList<>();
+
+        IncomeGroup(int titleId) {
+            title = getContext().getString(titleId);
+            LinearLayout parent = findViewById(R.id.settings_income_rows);
+            View section =
+                    LayoutInflater.from(getContext())
+                            .inflate(R.layout.item_settings_group, parent, false);
+            parent.addView(section);
+            toggle = section.findViewById(R.id.settings_group_toggle);
+            fields = section.findViewById(R.id.settings_group_fields);
+            toggle.setOnClickListener(view -> setExpanded(fields.getVisibility() != VISIBLE));
+        }
+
+        void setExpanded(boolean expanded) {
+            fields.setVisibility(expanded ? VISIBLE : GONE);
+            updateDisclosure(toggle, fields);
+        }
+
+        void updateSummary() {
+            int filled = 0;
+            for (EditText input : inputs)
+                if (!input.getText().toString().trim().isEmpty()) filled++;
+            SpannableString summary =
+                    new SpannableString(
+                            getContext()
+                                    .getString(
+                                            R.string.settings_group_summary,
+                                            title,
+                                            filled,
+                                            inputs.size()));
+            int color = filled > 0 ? R.color.settings_primary : R.color.settings_text_secondary;
+            summary.setSpan(
+                    new ForegroundColorSpan(getContext().getColor(color)),
+                    title.length(),
+                    summary.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            summary.setSpan(
+                    new RelativeSizeSpan(0.87f),
+                    title.length(),
+                    summary.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            toggle.setText(summary);
+            updateDisclosure(toggle, fields);
+        }
     }
 }

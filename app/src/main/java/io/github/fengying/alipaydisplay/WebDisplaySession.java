@@ -470,8 +470,10 @@ final class WebDisplaySession {
             if (nonce != null) value.put("nonce", nonce);
             if ("apply".equals(operation)) {
                 JSONObject amounts = new JSONObject();
-                for (DisplayConfig.Kind kind : DisplayConfig.Kind.values())
-                    amounts.put(kind.key(), snapshot.formatted(kind));
+                for (DisplayConfig.Kind kind : DisplayConfig.Kind.values()) {
+                    if (identity.profile.acceptsField(kind))
+                        amounts.put(kind.key(), snapshot.formatted(kind));
+                }
                 value.put("amounts", amounts);
             }
             return value;

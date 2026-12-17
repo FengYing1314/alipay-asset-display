@@ -6,6 +6,8 @@
     <item name="settings_amount_total" type="id" />
     <item name="settings_amount_wealth_income" type="id" />
     <item name="settings_amount_total_income" type="id" />
+    <item name="settings_amount_total_year_rate" type="id" />
+    <item name="settings_amount_total_month_income" type="id" />
     <item name="settings_amount_fund_income" type="id" />
     <item name="settings_amount_fund_holding_income" type="id" />
     <item name="settings_amount_fund_cumulative_income" type="id" />

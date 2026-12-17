@@ -13,6 +13,24 @@ public class WebDisplayProfileTest {
             "28e71ca38fd84df8cbdd9a3f433e31850047146dca102228eac2708202e14239";
 
     @Test
+    public void optionalValuesOnlyReachTheirOwnDocument() {
+        for (DisplayConfig.Kind kind : DisplayConfig.Kind.values()) {
+            int count = 0;
+            for (WebDisplayProfile profile : WebDisplayProfile.values()) {
+                if (profile.acceptsField(kind)) count++;
+            }
+            assertEquals(
+                    kind.key(),
+                    !kind.isIncome() ? 3 : kind == DisplayConfig.Kind.WEALTH_INCOME ? 0 : 1,
+                    count);
+        }
+        assertTrue(WebDisplayProfile.TOTAL_ASSETS.acceptsField(DisplayConfig.Kind.TOTAL_YEAR_RATE));
+        assertTrue(
+                WebDisplayProfile.YUEBAO.acceptsField(DisplayConfig.Kind.YUEBAO_CUMULATIVE_INCOME));
+        assertTrue(WebDisplayProfile.FUND.acceptsField(DisplayConfig.Kind.FUND_HOLDING_INCOME));
+    }
+
+    @Test
     public void verifiedResourcesKeepTheirOwnProfile() {
         for (String version : new String[] {"0.1.2610262057.8", "0.1.2612171616.48"}) {
             assertSame(

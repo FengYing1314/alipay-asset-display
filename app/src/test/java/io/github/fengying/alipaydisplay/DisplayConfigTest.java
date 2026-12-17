@@ -118,6 +118,23 @@ public class DisplayConfigTest {
     }
 
     @Test
+    public void annualRateUsesPercentUnitsAndDoesNotChangeMonthlyIncome() {
+        Map<String, Object> values = validValues();
+        values.put("totalYearRate", "3.25");
+        values.put("totalMonthIncome", "-52.1");
+        DisplayConfig config = DisplayConfig.read(preferences(values));
+        assertEquals("+3.25%", config.formatted(DisplayConfig.Kind.TOTAL_YEAR_RATE));
+        assertEquals("-52.10", config.formatted(DisplayConfig.Kind.TOTAL_MONTH_INCOME));
+        values.put("totalYearRate", "-1");
+        assertEquals(
+                "-1.00%",
+                DisplayConfig.read(preferences(values))
+                        .formatted(DisplayConfig.Kind.TOTAL_YEAR_RATE));
+        assertInvalid("totalYearRate", "3.25%");
+        assertInvalid("totalYearRate", "0.005");
+    }
+
+    @Test
     public void incomeStillRejectsInvalidTypesPrecisionAndRange() {
         for (Object invalid :
                 new Object[] {null, 1, true, "+", "- 1", "1,000", "1e1", "-0.001", "+1000000000"}) {

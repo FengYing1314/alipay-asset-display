@@ -2,37 +2,40 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingTop="10dp"
-    android:paddingBottom="10dp">
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingVertical="4dp">
 
     <TextView
         android:id="@+id/settings_amount_label"
         style="@style/Settings.Text.Body"
+        android:layout_width="0dp"
+        android:layout_weight="1"
         android:fontFamily="sans-serif-medium"
-        android:textColor="@color/settings_text" />
+        android:textColor="@color/settings_text"
+        android:textSize="15sp" />
 
     <EditText
         android:id="@+id/settings_amount_input"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginStart="8dp"
+        android:layout_weight="2"
         android:background="@drawable/settings_input"
         android:fontFamily="sans-serif-medium"
+        android:gravity="end|center_vertical"
         android:hint="@string/settings_amount_placeholder"
         android:imeOptions="actionNext"
         android:importantForAutofill="no"
         android:inputType="numberDecimal"
         android:maxLength="32"
-        android:minHeight="56dp"
-        android:paddingStart="16dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="10dp"
+        android:minHeight="48dp"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp"
         android:saveEnabled="false"
-        android:selectAllOnFocus="false"
+        android:selectAllOnFocus="true"
         android:singleLine="true"
         android:textColor="@color/settings_text"
         android:textColorHint="@color/settings_text_secondary"
-        android:textSize="24sp" />
+        android:textSize="18sp" />
 </LinearLayout>
