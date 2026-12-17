@@ -337,6 +337,53 @@ function fixture() {
   };
 }
 
+function fixtureWithSummaryButton() {
+  const f = fixture();
+  const button = f.element('DIV', { role: 'button' }, f.element('DIV', {}, f.text('23.45')));
+  const details = f.element(
+    'DIV',
+    {},
+    f.element('DIV', {}, f.text('0.25')),
+    f.element('DIV'),
+    f.element('DIV'),
+  );
+  f.block.replace(f.block.children[2], button);
+  f.block.appendChild(details);
+  return { ...f, button, details };
+}
+
+test('汇总后新增按钮时仍只处理总金额，隐藏和恢复不改相邻数字', () => {
+  const f = fixtureWithSummaryButton();
+  assert.equal(f.apply().applied, 1);
+  assert.equal(f.presentation().textContent, '999,999,999.99');
+  const spans = hostEyeHide(f);
+  assert.equal(f.presentation(), null);
+  hostEyeShow(f, spans);
+  assert.equal(f.status().applied, 1);
+  assert.equal(f.stop().restored, 1);
+  assert.equal(f.button.textContent, '23.45');
+  assert.equal(f.details.textContent, '0.25');
+  assert.equal(f.holdingText.nodeValue, '987.65');
+});
+
+test('新增按钮模板仍要求精确的相邻结构、唯一汇总和五段数字', () => {
+  for (const mutate of [
+    (f) => f.button.setAttribute('role', 'text'),
+    (f) => f.button.appendChild(f.element('DIV')),
+    (f) => f.details.removeChild(f.details.children[2]),
+    (f) => f.details.replace(f.details.children[0], f.element('SPAN')),
+    (f) => f.block.appendChild(f.element('DIV')),
+    (f) => f.button.setAttribute('class', 'total-asset'),
+    (f) => f.number.removeChild(f.number.children[0]),
+  ]) {
+    const f = fixtureWithSummaryButton();
+    mutate(f);
+    const before = f.count();
+    assert.equal(f.apply().status, 'unknown-shape');
+    assert.equal(f.count(), before);
+  }
+});
+
 test('prepare零DOM写；任意配置分组在自有自然流SPAN展示，原5叶/收益/持仓不改', () => {
   const f = fixture(),
     before = f.count(),

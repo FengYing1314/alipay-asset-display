@@ -1204,7 +1204,7 @@
       root.children.length !== 3 ||
       !block ||
       block.tagName !== 'DIV' ||
-      block.children.length !== 3 ||
+      !knownSummaryLayout(block) ||
       block.children[1] !== scope ||
       scope.tagName !== 'DIV'
     )
@@ -1222,6 +1222,23 @@
     )
       return null;
     return { root, block, scope, title };
+  }
+  function knownSummaryLayout(block) {
+    const children = block.children;
+    if (children.length === 3) return true;
+    if (children.length !== 4) return false;
+    // 新版在汇总与下方三列之间增加了按钮，金额仍只取第二个子元素。
+    const button = children[2],
+      details = children[3];
+    return (
+      button.tagName === 'DIV' &&
+      button.getAttribute('role') === 'button' &&
+      button.children.length === 1 &&
+      button.children[0].tagName === 'DIV' &&
+      details.tagName === 'DIV' &&
+      details.children.length === 3 &&
+      Array.from(details.children).every((child) => child.tagName === 'DIV')
+    );
   }
   function shape() {
     const anchor = frame();
