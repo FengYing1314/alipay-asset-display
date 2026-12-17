@@ -352,6 +352,147 @@ function fixtureWithSummaryButton() {
   return { ...f, button, details };
 }
 
+function fixtureWithIncome() {
+  const f = fixtureWithSummaryButton();
+  const label = f.element('DIV', {}, f.text('昨日收益(元)'));
+  const title = f.element('DIV', {}, label, f.element('DIV'));
+  const number = f.element(
+    'SPAN',
+    { role: 'text', class: 'wu-alisans-number', 'aria-label': '+12.34' },
+    ...['+', '12', '.', '34'].map((v) => f.element('SPAN', { 'aria-hidden': 'true' }, f.text(v))),
+  );
+  const scope = f.element('DIV', { 'aria-label': '12.34' }, number);
+  f.details.replace(f.details.children[0], f.element('DIV', {}, title, scope));
+  f.details.children[1].appendChild(f.text('-55.00'));
+  f.details.children[2].appendChild(f.text('-66.00'));
+  return {
+    ...f,
+    label,
+    income: number,
+    incomeScope: scope,
+    incomeOutput: () => scope.children.find((child) => child !== number),
+    applyIncome: (fundIncome, revision = f.command.revision) =>
+      f.apply({ amounts: { ...f.command.amounts, fundIncome }, revision }),
+  };
+}
+
+test('昨日收益只改首列显示和双 aria，允许正负和零，留空归还宿主', () => {
+  const f = fixtureWithIncome();
+  assert.equal(f.apply().applied, 1);
+  assert.equal(f.incomeOutput(), undefined);
+  assert.equal(f.applyIncome('').status, 'applied');
+  assert.equal(f.applyIncome('+1.00').status, 'revision-conflict');
+  let revision = BigInt(f.command.revision);
+  for (const income of ['+99.00', '-999,999,999.99', '0.00']) {
+    const result = f.applyIncome(income, String(++revision));
+    assert.equal(result.targets, 1);
+    assert.equal(result.applied, 1);
+    assert.equal(f.incomeOutput()?.textContent, income);
+    assert.equal(f.income.getAttribute('aria-label'), income);
+    assert.equal(f.incomeScope.getAttribute('aria-label'), income.replace(/^\+|,/g, ''));
+    assert.equal(f.income.style.getPropertyValue('display'), 'none');
+    assert.equal(f.income.textContent, '+12.34');
+    assert.equal(f.details.children[1].textContent, '-55.00');
+    assert.equal(f.details.children[2].textContent, '-66.00');
+    assert.equal(f.button.textContent, '23.45');
+  }
+  assert.equal(f.applyIncome('', String(++revision)).applied, 1);
+  assert.equal(f.incomeOutput(), undefined);
+  assert.equal(f.income.style.getPropertyValue('display'), '');
+  assert.equal(f.incomeScope.getAttribute('aria-label'), '12.34');
+  assert.equal(f.income.getAttribute('aria-label'), '+12.34');
+});
+
+test('收益配置超长、无符号正数、错误分组和非字符串均拒绝', () => {
+  const f = fixtureWithIncome();
+  const before = f.count();
+  for (const input of ['+1,000,000,000.00', '12.34', '+01.20', '+1,23.44', '-0.00', 2, null]) {
+    assert.equal(f.applyIncome(input).status, 'invalid-config');
+  }
+  assert.equal(f.count(), before);
+});
+
+test('首列标题、数字结构、双 aria 或可见性不符均保持收益原样，不影响汇总', () => {
+  for (const mutate of [
+    (f) => (f.label.firstChild.nodeValue = '持有收益(元)'),
+    (f) => f.label.parentElement.appendChild(f.element('DIV')),
+    (f) => f.income.setAttribute('role', 'button'),
+    (f) => f.incomeScope.setAttribute('aria-label', '12.00'),
+    (f) => f.income.setAttribute('aria-label', '12.34'),
+    (f) => (f.income.children[0].firstChild.nodeValue = '-'),
+    (f) => f.income.children[2].setAttribute('aria-hidden', 'false'),
+    (f) => f.income.children[3].setAttribute('style', 'display: none'),
+    (f) => f.details.setAttribute('aria-hidden', 'true'),
+    (f) => f.incomeScope.appendChild(f.element('SPAN')),
+    (f) => f.eye.setAttribute('aria-label', '显示金额'),
+  ]) {
+    const f = fixtureWithIncome();
+    mutate(f);
+    const source = f.incomeScope.getAttribute('aria-label');
+    const children = f.incomeScope.children;
+    assert.equal(f.applyIncome('+10.00').applied, 1);
+    assert.deepEqual(f.incomeScope.children, children);
+    assert.equal(f.incomeScope.getAttribute('aria-label'), source);
+    assert.equal(f.income.style.getPropertyValue('display'), '');
+  }
+});
+
+test('收益隐藏后不回放旧值，等待宿主数字和双 aria 更新，再停用恢复最新值', () => {
+  const f = fixtureWithIncome();
+  f.applyIncome('-9.87');
+  const spans = hostEyeHide(f);
+  assert.equal(f.incomeOutput(), undefined);
+  hostEyeShow(f, spans);
+  assert.equal(f.status().applied, 1);
+  assert.equal(f.incomeOutput(), undefined);
+  f.incomeScope.setAttribute('aria-label', '12.34');
+  f.income.setAttribute('aria-label', '+12.34');
+  f.flush();
+  assert.equal(f.incomeOutput(), undefined);
+  f.income.children[3].firstChild.nodeValue = '35';
+  f.incomeScope.setAttribute('aria-label', '12.35');
+  f.income.setAttribute('aria-label', '+12.35');
+  f.flush();
+  assert.equal(f.incomeOutput()?.textContent, '-9.87');
+  assert.equal(f.stop().restored, 1);
+  assert.equal(f.incomeOutput(), undefined);
+  assert.equal(f.income.style.getPropertyValue('display'), '');
+  assert.equal(f.incomeScope.getAttribute('aria-label'), '12.35');
+  assert.equal(f.income.getAttribute('aria-label'), '+12.35');
+  assert.equal(f.memory().fieldsCleared, true);
+});
+
+test('收益停用恢复样式时同步隐藏，不露出原数字', () => {
+  const f = fixtureWithIncome();
+  f.applyIncome('+9.87');
+  f.income.afterAttribute = (name, value) => {
+    if (name === 'style' && value === '') f.eye.setAttribute('aria-label', '显示金额');
+  };
+  f.stop();
+  assert.equal(f.incomeOutput(), undefined);
+  assert.equal(f.income.style.getPropertyValue('display'), 'none');
+  assert.equal(f.income.getAttribute('aria-label'), '****');
+  assert.equal(f.incomeScope.getAttribute('aria-label'), '****');
+});
+
+test('宿主复制上次收益输出不作为新原文，未知文档放弃时不写入', () => {
+  const f = fixtureWithIncome();
+  f.applyIncome('+12.99');
+  f.income.children[3].firstChild.nodeValue = '99';
+  f.incomeScope.setAttribute('aria-label', '12.99');
+  f.income.setAttribute('aria-label', '+12.99');
+  f.flush();
+  assert.equal(f.applyIncome('+66.00', '9007199254740994').applied, 1);
+  assert.equal(f.incomeOutput(), undefined);
+  const next = fixtureWithIncome();
+  next.applyIncome('+12.99');
+  const count = next.count();
+  next.win.location.href += '-new';
+  assert.equal(next.abandon().status, 'abandoned');
+  assert.equal(next.count(), count);
+  assert.equal(next.memory().fieldsCleared, true);
+});
+
 test('汇总后新增按钮时仍只处理总金额，隐藏和恢复不改相邻数字', () => {
   const f = fixtureWithSummaryButton();
   assert.equal(f.apply().applied, 1);

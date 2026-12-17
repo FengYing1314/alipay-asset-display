@@ -70,6 +70,7 @@
           targets: 0,
           everBound: false,
           lastOutput: null,
+          lastIncome: null,
         };
         Object.defineProperty(window, key, {
           value: { document: doc, dispatch },
@@ -95,9 +96,16 @@
         return stop();
       }
       const fields = ['balance', 'yuebao', 'fund', 'total'];
+      const income = command.amounts?.fundIncome;
       if (
         command.op !== 'apply' ||
         !command.amounts ||
+        (income !== undefined &&
+          income !== '' &&
+          (typeof income !== 'string' ||
+            !/^(?:0\.00|[+-](?!0\.00$)(?:0|[1-9][0-9]{0,2}(?:,[0-9]{3}){0,2})\.[0-9]{2})$/.test(
+              income,
+            ))) ||
         fields.some(
           (name) =>
             typeof command.amounts[name] !== 'string' ||
@@ -110,7 +118,8 @@
       if (
         state.revision === command.revision &&
         state.amounts &&
-        fields.some((name) => state.amounts[name] !== command.amounts[name])
+        (fields.some((name) => state.amounts[name] !== command.amounts[name]) ||
+          (state.amounts.fundIncome || '') !== (income || ''))
       )
         return output('revision-conflict');
       state.revision = command.revision;
@@ -237,6 +246,7 @@
     let restored = 0,
       masked = 0;
     if (binding) {
+      if (binding.income) syncIncome('');
       const trusted = fresh();
       removePresentation();
       for (const field of binding.arias)
@@ -276,6 +286,7 @@
       state.href = null;
       state.amounts = null;
       state.lastOutput = null;
+      state.lastIncome = null;
       state.targets = 0;
     }
   }
@@ -373,6 +384,8 @@
       return;
     }
     present();
+    if (binding && (binding.income || state.amounts?.fundIncome))
+      syncIncome(state.amounts.fundIncome);
   }
   function present() {
     if (!fresh()) return;
@@ -381,26 +394,10 @@
       hideOwned();
       return;
     }
-    if (binding.presentation && binding.presentation.textContent !== value) removePresentation();
-    if (!binding.presentation) {
-      const node = doc.createElement('span');
-      node.setAttribute('class', 'wu-number wu-alisans-number');
-      node.setAttribute('aria-hidden', 'true');
-      node.appendChild(doc.createTextNode(value));
-      ownNodes.set(node, binding.token);
-      binding.presentation = node;
-      const scope = binding.scope;
+    if (!binding.presentation || binding.presentation.textContent !== value) {
       state.lastOutput = normalizeAmount(value);
       binding.echoAllowed = binding.text.host === state.lastOutput;
-      perform(
-        () => scope.appendChild(node),
-        (record) =>
-          record.type === 'childList' &&
-          record.target === scope &&
-          record.addedNodes.length === 1 &&
-          record.addedNodes[0] === node &&
-          record.removedNodes.length === 0,
-      );
+      showPresentation(binding, value, 'wu-number wu-alisans-number');
     }
     if (!binding || !fresh()) {
       hideOwned();
@@ -418,6 +415,140 @@
         return;
       }
     }
+  }
+  function showPresentation(target, value, className) {
+    if (target.presentation && target.presentation.textContent !== value)
+      removePresentation(target);
+    if (!target.presentation) {
+      const node = doc.createElement('span');
+      node.setAttribute('class', className);
+      node.setAttribute('aria-hidden', 'true');
+      node.appendChild(doc.createTextNode(value));
+      ownNodes.set(node, target.token);
+      target.presentation = node;
+      const scope = target.scope;
+      perform(
+        () => scope.appendChild(node),
+        (record) =>
+          record.type === 'childList' &&
+          record.target === scope &&
+          record.addedNodes.length === 1 &&
+          record.addedNodes[0] === node &&
+          record.removedNodes.length === 0,
+      );
+    }
+  }
+  // 昨日收益依附于已确认的顶部汇总，不改变主金额的目标数与绘制回执。
+  function syncIncome(value) {
+    let target = binding.income;
+    if (target && !isConnectedToDocument(target.number)) {
+      hideIncome(target);
+      forgetIncome(target);
+      target = null;
+    }
+    if (!target) {
+      const candidate = value && incomeShape();
+      if (!candidate) return;
+      const { scope, number } = candidate;
+      const display = { node: number, name: 'display' };
+      display.host = fieldValue(display);
+      target = {
+        scope,
+        number,
+        display,
+        token: binding.token,
+        arias: [scope, number].map((node) => ({ node, name: 'aria' })),
+      };
+      if (!incomeSource(target)) return;
+      binding.income = target;
+    }
+    const source = incomeSource(target);
+    if (!source) return hideIncome(target);
+    if (value) {
+      if (
+        !write(target.display, { value: 'none', priority: 'important' }) ||
+        incomeSource(target) !== source
+      )
+        return hideIncome(target);
+      state.lastIncome = value.replace(/,/g, '');
+      target.echoAllowed = source === state.lastIncome;
+      showPresentation(target, value, 'wu-alisans-number');
+    } else removePresentation(target);
+    for (const field of target.arias) {
+      if (!value && !owns(field)) continue;
+      if (incomeSource(target) !== source) return hideIncome(target);
+      const outer = field.node === target.scope;
+      field.host = outer ? source.slice(1) : source;
+      const output = outer ? value?.replace(/^\+|,/g, '') : value;
+      if (!write(field, output || field.host)) return hideIncome(target);
+    }
+    if (incomeSource(target) !== source) return hideIncome(target);
+    if (!value) {
+      if (owns(target.display)) write(target.display, target.display.host);
+      if (incomeSource(target) !== source) hideIncome(target);
+      forgetIncome(target);
+    }
+  }
+  function incomeSource(target) {
+    if (target.needsText || !fresh() || !sourceVisible(target)) return null;
+    const candidate = incomeShape();
+    if (!candidate || target.scope !== candidate.scope || target.number !== candidate.number)
+      return null;
+    const { source } = candidate;
+    if (source === state.lastIncome && !target.echoAllowed) return null;
+    for (const field of target.arias) {
+      const host = field.owned ? owns(field) && field.host : fieldValue(field);
+      if (host !== (field.node === target.scope ? source.slice(1) : source)) return null;
+    }
+    return source;
+  }
+  function observeIncome(target, record, value) {
+    const node = record.target;
+    for (const field of [target.display, ...target.arias]) {
+      if (!matches(record, field)) continue;
+      release(field);
+      if (field === target.display) field.host = fieldValue(field);
+      if (hiddenText.test(value || '') || styleHidden(value)) target.needsText = true;
+    }
+    if (record.type === 'characterData' && target.number.contains(node)) {
+      target.needsText = !/^[0-9]+$/.test(value || '');
+      target.echoAllowed = false;
+    } else if (record.type === 'childList' && target.number.contains(node)) {
+      target.needsText = !Array.from(record.addedNodes).some((child) =>
+        /[0-9]/.test(child.textContent),
+      );
+      target.echoAllowed = false;
+    } else if (
+      target.presentation?.contains(node) ||
+      (record.type === 'childList' &&
+        Array.from(record.removedNodes).includes(target.presentation)) ||
+      (record.type === 'attributes' &&
+        node.contains(target.number) &&
+        hiddenAttribute(record.attributeName, value))
+    )
+      target.needsText = true;
+    if (target.needsText) {
+      target.echoAllowed = false;
+      for (const field of target.arias) field.host = null;
+    }
+  }
+  function hideIncome(target) {
+    removePresentation(target);
+    if (
+      owns(target.display) &&
+      target.display.applied.value !== 'none' &&
+      !sourceHasNoDigits(target)
+    )
+      write(target.display, { value: 'none', priority: 'important' });
+    for (const field of target.arias) {
+      field.host = null;
+      if (owns(field)) write(field, '****');
+    }
+  }
+  function forgetIncome(target) {
+    if (target.presentation) ownNodes.delete(target.presentation);
+    for (const field of [target.display, ...target.arias]) release(field);
+    if (binding) binding.income = null;
   }
   function consume(records) {
     if (!records.length || !binding || !current()) return;
@@ -456,6 +587,7 @@
         }
         if (!binding) break;
         observeEye(record, value, eye, amountTarget);
+        if (binding.income) observeIncome(binding.income, record, value);
         const aria = binding.arias.find((field) => matches(record, field));
         if (aria) {
           const ownOld = aria.owned && aria.applied === record.oldValue;
@@ -649,6 +781,7 @@
   }
   function forget() {
     if (!binding) return;
+    if (binding.income) forgetIncome(binding.income);
     if (binding.presentation) ownNodes.delete(binding.presentation);
     for (const field of [binding.display, ...binding.arias]) {
       release(field);
@@ -961,6 +1094,7 @@
   }
   function clearSources(hidden) {
     if (!binding) return;
+    if (binding.income) binding.income.needsText = true;
     if (hidden) resetProof();
     binding.epoch++;
     binding.hidden = !!hidden;
@@ -972,16 +1106,16 @@
       field.fresh = false;
     }
   }
-  function sourceVisible() {
-    if (!binding || !visible(binding.scope)) return false;
+  function sourceVisible(target = binding) {
+    if (!target || !visible(target.scope)) return false;
     const ignore =
-      owns(binding.display) &&
-      binding.display.applied.value === 'none' &&
-      binding.display.applied.priority === 'important'
-        ? binding.number
+      owns(target.display) &&
+      target.display.applied.value === 'none' &&
+      target.display.applied.priority === 'important'
+        ? target.number
         : null;
-    if (!visible(binding.number, ignore)) return false;
-    return Array.from(binding.number.children).every((span) => {
+    if (!visible(target.number, ignore)) return false;
+    return Array.from(target.number.children).every((span) => {
       const css = getComputedStyle(span);
       return (
         !span.hidden &&
@@ -991,16 +1125,17 @@
       );
     });
   }
-  function sourceHasNoDigits() {
+  function sourceHasNoDigits(target = binding) {
     return (
-      binding &&
-      isConnectedToDocument(binding.number) &&
-      !/[0-9]/.test(binding.number.textContent) &&
-      /^[\s*＊●•·.,-]*$/.test(binding.number.textContent)
+      target &&
+      isConnectedToDocument(target.number) &&
+      !/[0-9]/.test(target.number.textContent) &&
+      /^[\s*＊●•·.,-]*$/.test(target.number.textContent)
     );
   }
   function hideOwned() {
     if (!binding || !current()) return;
+    if (binding.income) hideIncome(binding.income);
     removePresentation();
     // stop恢复display的setter也可同步触发隐藏；仍自有时立即重新遮住残留原数字。
     if (
@@ -1012,26 +1147,26 @@
     }
     for (const field of binding.arias) if (owns(field)) write(field, '总金额，金额隐藏');
   }
-  function removePresentation() {
-    if (!binding || !binding.presentation) return;
-    const node = binding.presentation;
+  function removePresentation(target = binding) {
+    if (!target || !target.presentation) return;
+    const node = target.presentation;
     if (
-      ownNodes.get(node) === binding.token &&
-      node.parentElement === binding.scope &&
-      isConnectedToDocument(binding.scope)
+      ownNodes.get(node) === target.token &&
+      node.parentElement === target.scope &&
+      isConnectedToDocument(target.scope)
     ) {
       perform(
-        () => binding.scope.removeChild(node),
+        () => target.scope.removeChild(node),
         (record) =>
           record.type === 'childList' &&
-          record.target === binding.scope &&
+          record.target === target.scope &&
           record.removedNodes.length === 1 &&
           record.removedNodes[0] === node &&
           record.addedNodes.length === 0,
       );
     }
     ownNodes.delete(node);
-    binding.presentation = null;
+    target.presentation = null;
   }
 
   // 字段归属、受保护写入与变更分类。
@@ -1239,6 +1374,57 @@
       details.children.length === 3 &&
       Array.from(details.children).every((child) => child.tagName === 'DIV')
     );
+  }
+  function incomeShape() {
+    const eye = eyeAnchor();
+    if (
+      !eye ||
+      eye.action !== '隐藏金额' ||
+      !visible(eye.control) ||
+      eye.block.children.length !== 4
+    )
+      return null;
+    const column = eye.block.children[3].children[0],
+      title = column.children[0],
+      scope = column.children[1];
+    if (
+      column.children.length !== 2 ||
+      title.tagName !== 'DIV' ||
+      scope.tagName !== 'DIV' ||
+      title.children.length !== 2 ||
+      title.textContent !== '昨日收益(元)' ||
+      !visible(title.children[0]) ||
+      title.children[0].tagName !== 'DIV' ||
+      title.children[0].childNodes.length !== 1 ||
+      title.children[0].firstChild.nodeType !== 3 ||
+      title.children[0].textContent !== '昨日收益(元)' ||
+      title.children[1].tagName !== 'DIV' ||
+      title.children[1].childNodes.length !== 0
+    )
+      return null;
+    const hosts = Array.from(scope.children).filter(
+      (node) => node !== binding.income?.presentation || ownNodes.get(node) !== binding.token,
+    );
+    const number = hosts[0];
+    if (
+      hosts.length !== 1 ||
+      number.tagName !== 'SPAN' ||
+      number.getAttribute('role') !== 'text' ||
+      number.children.length !== 4
+    )
+      return null;
+    const leaves = Array.from(number.children).map(findProxyTextLeaf);
+    if (leaves.some((node) => !node)) return null;
+    const [sign, integer, point, fraction] = leaves.map((node) => node.nodeValue);
+    if (
+      sign !== '+' ||
+      !/^(?:0|[1-9][0-9]{0,8})$/.test(integer) ||
+      point !== '.' ||
+      !/^[0-9]{2}$/.test(fraction)
+    )
+      return null;
+    const source = sign + integer + point + fraction;
+    return number.textContent === source ? { scope, number, source } : null;
   }
   function shape() {
     const anchor = frame();
