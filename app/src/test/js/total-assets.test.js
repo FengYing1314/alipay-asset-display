@@ -465,6 +465,94 @@ test('重复根、重复语义、未知金额子结构均不猜测目标', () =>
   assert.equal(h.totalText.nodeValue, '80.00');
 });
 
+function wrapAssetPage(f) {
+  f.body.remove(f.asset);
+  const page = f.element('DIV', {}, f.asset);
+  f.body.append(page);
+  return page;
+}
+
+function appendOverviewSlide(f, left) {
+  f.doc.documentElement = { clientWidth: 400 };
+  const amount = f.text('80.00');
+  const button = f.element(
+    'DIV',
+    { role: 'button', 'aria-label': '总资产80.00元' },
+    f.element('SPAN', {}, f.element('SPAN', {}, amount)),
+  );
+  button.getBoundingClientRect = () => ({ left, right: left + 90, width: 90, height: 20 });
+  const slide = f.element(
+    'DIV',
+    { class: 'overview-card' },
+    f.element('DIV'),
+    f.element('DIV', {}, button),
+    f.element('DIV'),
+  );
+  f.body.append(slide);
+  return { slide, button, amount };
+}
+
+test('总资产轮播副卡延迟挂载到屏外时，保留主卡和三个已绑定金额', () => {
+  const f = fixture();
+  const page = wrapAssetPage(f);
+  page.setAttribute('class', 'page-content list');
+  assert.equal(f.apply().applied, 4);
+  page.setAttribute('class', 'page-content trial-slider-visible list');
+  f.flush();
+  assert.equal(f.balance.mainText.nodeValue, '111.11');
+  const { amount, button } = appendOverviewSlide(f, 420);
+  f.asset.append(f.element('DIV'));
+  f.flush();
+  assert.equal(f.apply().applied, 4);
+  assert.equal(f.totalText.nodeValue, '9,999.99');
+  assert.equal(f.balance.mainText.nodeValue, '111.11');
+  assert.equal(amount.nodeValue, '80.00');
+  assert.equal(button.getAttribute('aria-label'), '总资产80.00元');
+  assert.equal(f.stop().restored, 4);
+  assert.equal(f.totalText.nodeValue, '80.00');
+});
+
+test('轮播标记不能豁免其他样式变化或同批隐藏', () => {
+  for (const change of [
+    (page) => page.setAttribute('class', 'page-content trial-slider-visible other'),
+    (page) => page.setAttribute('class', 'page-content list'),
+    (page) => page.setAttribute('aria-hidden', 'true'),
+  ]) {
+    const f = fixture();
+    const page = wrapAssetPage(f);
+    page.setAttribute('class', 'page-content list');
+    f.apply();
+    page.setAttribute('class', 'page-content trial-slider-visible list');
+    change(page);
+    f.flush();
+    assert.equal(f.balance.mainText.nodeValue, '****');
+    assert.equal(f.totalText.nodeValue, '9,999.99');
+  }
+});
+
+test('副卡金额可见、位置不明、总额重复或缺少主卡标识时不猜测', () => {
+  for (const change of [
+    (f, { button }) =>
+      (button.getBoundingClientRect = () => ({ left: 350, right: 440, width: 90, height: 20 })),
+    (f, { button }) => delete button.getBoundingClientRect,
+    (f, { slide }) =>
+      slide.children[1].append(f.element('DIV', { role: 'button', 'aria-label': '总资产80.00元' })),
+    (f, { slide }) => slide.setAttribute('id', 'overview-card'),
+    (f) => {
+      f.overview.setAttribute('id', '');
+      f.overview.setAttribute('class', 'overview-card');
+    },
+  ]) {
+    const f = fixture();
+    const slide = appendOverviewSlide(f, 420);
+    change(f, slide);
+    assert.equal(f.apply().status, 'unknown-shape');
+    assert.equal(f.totalText.nodeValue, '80.00');
+    assert.equal(slide.amount.nodeValue, '80.00');
+    assert.equal(f.balance.mainText.nodeValue, '10.00');
+  }
+});
+
 test('继承aria-hidden或CSS隐藏的克隆不参与总额唯一性，两个可见按钮则拒绝', () => {
   const f = fixture();
   assert.equal(f.apply().applied, 4, '隐藏克隆不影响唯一可见总额');

@@ -468,13 +468,16 @@
           ) {
             if (record.target === binding.ariaProxyLeaf && record.attributeName === 'aria-hidden')
               continue;
-            // 无法可靠回看class对应的历史CSS，任何此类祖先变化都保守丢弃旧源。
+            // 轮播就绪会为资产列表单独追加布局标记，其他 class 变化仍丢弃旧源。
             const hidden =
               hiddenAttribute(record.attributeName, record.oldValue) ||
               hiddenAttribute(record.attributeName, value) ||
               !visible(binding.scope) ||
               !textVisible(binding);
-            if (hidden || record.attributeName === 'class') {
+            if (
+              hidden ||
+              (record.attributeName === 'class' && !sliderBecameVisible(record, value, binding))
+            ) {
               loseFreshness(binding, hidden);
               mask.add(binding);
             }
@@ -823,6 +826,22 @@
       )
     );
   }
+  function sliderBecameVisible(record, value, binding) {
+    if (state.profile !== 'total-assets' || binding.kind === 'total' || !value || !record.oldValue)
+      return false;
+    const before = record.oldValue.trim().split(/\s+/);
+    const after = value.trim().split(/\s+/);
+    const marker = 'trial-slider-visible';
+    return (
+      record.target !== binding.root &&
+      record.target.contains(binding.root) &&
+      before.includes('page-content') &&
+      !before.includes(marker) &&
+      after.length === before.length + 1 &&
+      after.includes(marker) &&
+      after.filter((name) => name !== marker).join(' ') === before.join(' ')
+    );
+  }
   function structureAffects(record, binding) {
     if (!isConnectedToDocument(binding.scope) || !isConnectedToDocument(binding.text.node))
       return true;
@@ -884,11 +903,41 @@
   function shape() {
     return state && state.profile === 'yuebao' ? yuebaoShape() : totalAssetsShape();
   }
+  function overviewRoot() {
+    const cards = Array.from(doc.querySelectorAll('#overview-card, .overview-card'));
+    if (cards.length === 1) return cards[0];
+    if (cards.length !== 2) return null;
+    // 新版轮播会在主卡后追加同名 class 的副卡。只排除已确认在屏幕横向范围外的副卡。
+    const main = cards.find((card) => card.getAttribute('id') === 'overview-card');
+    const slide = cards.find((card) => card.getAttribute('id') !== 'overview-card');
+    if (
+      !main ||
+      !slide ||
+      slide.children.length !== 3 ||
+      main.contains(slide) ||
+      slide.contains(main)
+    )
+      return null;
+    const buttons = walk(slide)?.filter(
+      (e) =>
+        e.getAttribute('role') === 'button' &&
+        e.getAttribute('aria-label')?.startsWith(kinds.total),
+    );
+    if (buttons?.length !== 1 || !slide.children[1].contains(buttons[0])) return null;
+    const rect = buttons[0].getBoundingClientRect?.();
+    const width = doc.documentElement?.clientWidth;
+    return width > 0 &&
+      rect?.width > 0 &&
+      rect.height > 0 &&
+      (rect.right <= 0 || rect.left >= width)
+      ? main
+      : null;
+  }
   function totalAssetsShape() {
-    const over = Array.from(doc.querySelectorAll('#overview-card, .overview-card'));
+    const overview = overviewRoot();
     const assets = Array.from(doc.querySelectorAll('#asset-card, .asset-card'));
-    if (over.length !== 1 || assets.length !== 1 || over[0] === assets[0]) return null;
-    const overviewNodes = walk(over[0]),
+    if (!overview || assets.length !== 1 || overview === assets[0]) return null;
+    const overviewNodes = walk(overview),
       assetNodes = walk(assets[0]);
     if (!overviewNodes || !assetNodes) return null;
     const found = new Map();
@@ -917,7 +966,7 @@
         /^[*＊●•·]{2,}$/.test(outer.textContent.trim())
       )
         text = findTextLeaf(outer);
-      if (text) found.set('total', { root: over[0], scope, text });
+      if (text) found.set('total', { root: overview, scope, text });
     }
     for (const kind of ['balance', 'yuebao', 'fund']) {
       const matches = assetNodes.filter(
@@ -932,7 +981,7 @@
       const text = main.children.length === 1 ? findTextLeaf(main.children[0]) : null;
       if (text) found.set(kind, { root: assets[0], scope, text });
     }
-    return { roots: [over[0], assets[0]], found };
+    return { roots: [overview, assets[0]], found };
   }
   function yuebaoShape() {
     const matches = Array.from(doc.querySelectorAll('#amountView'));
