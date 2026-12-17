@@ -117,35 +117,36 @@ public class WebDocumentStartProbePolicyTest {
     @Test
     public void ownerChangesInvalidateNavigationAndUnknownIdentityNeverMatches() {
         Object token = new Object();
+        String route = "https://example.invalid/p?q=one";
         WebDocumentStartProbe.Owner first =
-                new WebDocumentStartProbe.Owner(
-                        token, "77700300", "1.2.3", "https://example.invalid/p?q=one", 212370);
-        assertTrue(
-                first.same(
-                        new WebDocumentStartProbe.Owner(
-                                token,
-                                "77700300",
-                                "1.2.3",
-                                "https://example.invalid/p?q=one",
-                                212370)));
+                new WebDocumentStartProbe.Owner(token, "77700300", "1.2.3", route);
+        assertTrue(first.same(new WebDocumentStartProbe.Owner(token, "77700300", "1.2.3", route)));
         assertFalse(
                 first.same(
                         new WebDocumentStartProbe.Owner(
-                                token,
-                                "77700300",
-                                "1.2.3",
-                                "https://example.invalid/p?q=two",
-                                212370)));
+                                token, "77700300", "1.2.3", "https://example.invalid/p?q=two")));
         assertFalse(
                 first.same(
-                        new WebDocumentStartProbe.Owner(
-                                new Object(),
-                                "77700300",
-                                "1.2.3",
-                                "https://example.invalid/p?q=one",
-                                212370)));
+                        new WebDocumentStartProbe.Owner(new Object(), "77700300", "1.2.3", route)));
+        assertFalse(first.same(new WebDocumentStartProbe.Owner(token, "20000793", "1.2.3", route)));
         assertNull(WebDocumentStartProbe.Policy.profile(first, "https://example.invalid/p"));
         assertNull(WebDocumentStartProbe.Policy.profile(null, "https://example.invalid/p"));
+    }
+
+    @Test
+    public void missingVersionIsStableButMetadataChangesRetireOldCallbacks() {
+        Object token = new Object();
+        String route = "https://example.invalid/p";
+        WebDocumentStartProbe.Owner missing =
+                new WebDocumentStartProbe.Owner(token, "20000793", null, route);
+        WebDocumentStartProbe.Owner known =
+                new WebDocumentStartProbe.Owner(token, "20000793", "1.2.3", route);
+        assertTrue(missing.same(new WebDocumentStartProbe.Owner(token, "20000793", null, route)));
+        assertFalse(missing.same(known));
+        assertFalse(known.same(missing));
+        assertFalse(known.same(new WebDocumentStartProbe.Owner(token, "20000793", "1.2.4", route)));
+        assertFalse(missing.same(new WebDocumentStartProbe.Owner(null, "20000793", null, route)));
+        assertNull(WebDocumentStartProbe.Policy.profile(missing, route));
     }
 
     @Test

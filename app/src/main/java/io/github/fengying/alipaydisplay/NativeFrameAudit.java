@@ -70,11 +70,7 @@ final class NativeFrameAudit {
         if (started) return true;
         try {
             if (!RuntimePolicy.isWealthActivity(activity.getClass().getName())
-                    || !RuntimePolicy.acceptsVersion(
-                            activity.getPackageName(),
-                            activity.getPackageManager()
-                                    .getPackageInfo(activity.getPackageName(), 0)
-                                    .getLongVersionCode())) return false;
+                    || !RuntimePolicy.PACKAGE.equals(activity.getPackageName())) return false;
             observer = root.getViewTreeObserver();
             if (!observer.isAlive()) return false;
             observer.addOnPreDrawListener(listener);

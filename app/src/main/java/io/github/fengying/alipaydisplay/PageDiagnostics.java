@@ -689,7 +689,7 @@ final class PageDiagnostics {
             Object app = activity.getClass().getMethod("getCurrentApp").invoke(activity);
             if (app == null) return Identity.unknown();
             Object id = app.getClass().getMethod("getAppId").invoke(app);
-            Object version = app.getClass().getMethod("getAppVersion").invoke(app);
+            String version = ActiveRenderIdentity.readResourceVersion(app);
             Object activePage = app.getClass().getMethod("getActivePage").invoke(app);
             Object uri = activity.getClass().getMethod("getCurrentUri").invoke(activity);
             String route = uri instanceof String ? (String) uri : null;
@@ -700,7 +700,7 @@ final class PageDiagnostics {
                     appId,
                     DiagnosticPolicy.appIdState(id),
                     DiagnosticPolicy.page(id instanceof String ? (String) id : null),
-                    DiagnosticPolicy.version(version instanceof String ? (String) version : null),
+                    DiagnosticPolicy.version(version),
                     DiagnosticPolicy.versionState(version),
                     DiagnosticPolicy.versionFingerprint(version),
                     DiagnosticPolicy.routeKey(route),

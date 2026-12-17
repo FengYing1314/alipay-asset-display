@@ -31,7 +31,7 @@
     <string name="settings_cumulative_income">累计收益</string>
     <string name="settings_income_placeholder">保留原显示</string>
     <string name="settings_rate_placeholder">3.25 表示 3.25%</string>
-    <string name="settings_compatibility">适用支付宝 12.12.36.8000 和 12.12.66.8000。理财首页、总资产、余额、余额宝和基金持有页还需匹配已适配的页面结构与资源版本。</string>
+    <string name="settings_compatibility">支付宝更新后会继续尝试识别页面。只有能确认位置的金额和收益才会应用设置。</string>
     <string name="settings_advanced">兼容与诊断</string>
     <string name="settings_advanced_active">兼容与诊断　已开启诊断</string>
     <string name="settings_diagnostics">采集页面结构（诊断）</string>

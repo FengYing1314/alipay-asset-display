@@ -55,27 +55,6 @@ final class CubeDrawDiagnostics implements AutoCloseable {
             View activeRenderView,
             View cubeNgRoot,
             String appId,
-            long hostVersion,
-            BooleanSupplier currentOwner) {
-        bind(
-                currentActivity,
-                activeRenderView,
-                cubeNgRoot,
-                appId,
-                hostVersion,
-                null,
-                null,
-                currentOwner);
-    }
-
-    /** 绘制层文本发现另锁定已取证资源和路由；旧入口仅保留结构观察。 */
-    synchronized void bind(
-            Activity currentActivity,
-            View activeRenderView,
-            View cubeNgRoot,
-            String appId,
-            long hostVersion,
-            String resourceVersion,
             String routeFingerprint,
             BooleanSupplier currentOwner) {
         try {
@@ -83,7 +62,7 @@ final class CubeDrawDiagnostics implements AutoCloseable {
             DisplayConfig config = configuration.get();
             if (config == null
                     || !config.diagnostics
-                    || !Policy.identity(appId, hostVersion)
+                    || !PageRoute.BALANCE.appId.equals(appId)
                     || currentActivity == null
                     || activeRenderView == null
                     || cubeNgRoot == null
@@ -109,8 +88,7 @@ final class CubeDrawDiagnostics implements AutoCloseable {
                 cubeRoot = cubeNgRoot;
             }
             ownerStillCurrent = currentOwner;
-            controlledDiscovery =
-                    Policy.discovery(appId, hostVersion, resourceVersion, routeFingerprint);
+            controlledDiscovery = PageRoute.BALANCE.matches(appId, routeFingerprint);
         } catch (RuntimeException | LinkageError ignored) {
             stopAfterFailure();
         }
@@ -871,18 +849,6 @@ final class CubeDrawDiagnostics implements AutoCloseable {
                 case "加载中", "请稍候", "请稍后", "点击重试" -> "loading-or-retry";
                 default -> "none";
             };
-        }
-
-        static boolean identity(String appId, long version) {
-            return "77700300".equals(appId) && RuntimePolicy.acceptsVersion(version);
-        }
-
-        static boolean discovery(
-                String appId, long version, String resource, String routeFingerprint) {
-            return identity(appId, version)
-                    && ("0.1.2610191118.5".equals(resource) || "0.1.2611251630.50".equals(resource))
-                    && "bf0155f27c322f06e77362dbb3c41988efdae4e371fd0cda6f04d89a729a9eef"
-                            .equals(routeFingerprint);
         }
 
         static boolean commandTruncated(int count) {

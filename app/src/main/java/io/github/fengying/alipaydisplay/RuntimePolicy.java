@@ -1,6 +1,6 @@
 package io.github.fengying.alipaydisplay;
 
-/** 只允许已取证的包、主进程和版本进入展示会话。 */
+/** 只检查宿主包、主进程和框架能力。各页自行验证当前结构。 */
 final class RuntimePolicy {
     static final String PACKAGE = "com.eg.android.AlipayGphone";
     static final String WEALTH_ACTIVITY = PACKAGE + ".AlipayLogin";
@@ -18,15 +18,6 @@ final class RuntimePolicy {
                 && firstPackage
                 && api == 102
                 && remotePreferences;
-    }
-
-    static boolean acceptsVersion(String packageName, long version) {
-        return PACKAGE.equals(packageName) && acceptsVersion(version);
-    }
-
-    /** 宿主和动态下发的页面资源独立更新，资源版本与结构由各页面另行核对。 */
-    static boolean acceptsVersion(long version) {
-        return version == 212370L || version == 212610L;
     }
 
     static boolean isWealthActivity(String activityClass) {

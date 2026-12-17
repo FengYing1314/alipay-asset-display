@@ -12,7 +12,7 @@ final class BindingHookPolicy {
                 && !"com.alipay.android.render.engine.asset.AssetsHeaderPagerView".equals(owner))
             return null;
 
-        // 两版宿主的混淆名不同，只有唯一匹配的实例方法才能证明隐藏参数的归属。
+        // 宿主更新可能改变混淆名，只有唯一匹配的实例方法才能证明隐藏参数的归属。
         Method delegate = null;
         for (Method method : declaredMethods) {
             int modifiers = method.getModifiers();

@@ -6,50 +6,10 @@ import org.junit.Test;
 
 public class CubeDrawDiagnosticPolicyTest {
     @Test
-    public void onlyExactObservedIdentityAndStagesAreAccepted() {
-        assertTrue(CubeDrawDiagnostics.Policy.identity("77700300", 212370));
-        assertTrue(CubeDrawDiagnostics.Policy.identity("77700300", 212610));
-        assertFalse(CubeDrawDiagnostics.Policy.identity("77700300", 212371));
-        assertFalse(CubeDrawDiagnostics.Policy.identity("77700300", 212611));
-        assertFalse(CubeDrawDiagnostics.Policy.identity("77700301", 212610));
-        assertFalse(CubeDrawDiagnostics.Policy.identity("77700301", 212370));
-        assertFalse(CubeDrawDiagnostics.Policy.identity(null, 212370));
+    public void onlyKnownStagesAreAccepted() {
         for (String stage : new String[] {"flush", "bind", "update", "existing"})
             assertTrue(CubeDrawDiagnostics.Policy.stage(stage));
         assertFalse(CubeDrawDiagnostics.Policy.stage("submit arbitrary"));
-    }
-
-    @Test
-    public void displayTextDiscoveryRequiresExactResourceAndRoute() {
-        String route = "bf0155f27c322f06e77362dbb3c41988efdae4e371fd0cda6f04d89a729a9eef";
-        assertTrue(
-                CubeDrawDiagnostics.Policy.discovery(
-                        "77700300", 212370, "0.1.2610191118.5", route));
-        assertTrue(
-                CubeDrawDiagnostics.Policy.discovery(
-                        "77700300", 212610, "0.1.2611251630.50", route));
-        assertFalse(
-                CubeDrawDiagnostics.Policy.discovery(
-                        "77700300", 212610, "0.1.2611251630.51", route));
-        assertFalse(
-                CubeDrawDiagnostics.Policy.discovery(
-                        "77700300", 212610, "0.1.2611251630.50", route + "0"));
-        assertFalse(
-                CubeDrawDiagnostics.Policy.discovery(
-                        "77700300", 212611, "0.1.2611251630.50", route));
-        assertFalse(CubeDrawDiagnostics.Policy.discovery("77700300", 212370, null, null));
-        assertFalse(
-                CubeDrawDiagnostics.Policy.discovery(
-                        "77700300", 212370, "0.1.2610191118.6", route));
-        assertFalse(
-                CubeDrawDiagnostics.Policy.discovery(
-                        "77700300", 212370, "0.1.2610191118.5", route + "0"));
-        assertFalse(
-                CubeDrawDiagnostics.Policy.discovery(
-                        "20000793", 212370, "0.1.2610191118.5", route));
-        assertFalse(
-                CubeDrawDiagnostics.Policy.discovery(
-                        "77700300", 212371, "0.1.2610191118.5", route));
     }
 
     @Test

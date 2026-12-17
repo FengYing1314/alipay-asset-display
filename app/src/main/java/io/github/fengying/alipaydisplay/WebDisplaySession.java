@@ -465,7 +465,7 @@ final class WebDisplaySession {
                             .put("op", operation)
                             .put("nativeSession", nativeSession)
                             .put("route", identity.documentRoute)
-                            .put("profile", identity.profile.key)
+                            .put("profile", identity.profile.route.key)
                             .put("revision", Long.toString(snapshot.revision));
             if (nonce != null) value.put("nonce", nonce);
             if ("apply".equals(operation)) {

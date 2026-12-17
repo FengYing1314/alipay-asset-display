@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -364,7 +365,8 @@ final class WebDocumentStartProbe implements AutoCloseable {
             Object result =
                     script.getConstructor(String.class, String[].class, int.class)
                             .newInstance(
-                                    Policy.script(lease.nonce, lease.route, lease.profile.key),
+                                    Policy.script(
+                                            lease.nonce, lease.route, lease.profile.route.key),
                                     new String[] {lease.origin},
                                     2);
             if (findCurrentLease(view) != lease) return null;
@@ -496,10 +498,6 @@ final class WebDocumentStartProbe implements AutoCloseable {
         return Looper.myLooper() == Looper.getMainLooper();
     }
 
-    private static boolean sameValue(Object first, Object second) {
-        return first == null ? second == null : first.equals(second);
-    }
-
     private static int incrementCappedCount(int value) {
         return Math.min(10000, value + 1);
     }
@@ -514,30 +512,22 @@ final class WebDocumentStartProbe implements AutoCloseable {
     static final class Owner {
         final Object identityToken;
         final String appId, version, activityUri;
-        final long hostVersion;
 
         /** token须在App/Page/Render或导航代次改变时更换；URI只留短期内存。 */
-        Owner(
-                Object identityToken,
-                String appId,
-                String version,
-                String activityUri,
-                long hostVersion) {
+        Owner(Object identityToken, String appId, String version, String activityUri) {
             this.identityToken = identityToken;
             this.appId = appId;
             this.version = version;
             this.activityUri = activityUri;
-            this.hostVersion = hostVersion;
         }
 
         boolean same(Owner other) {
             return other != null
                     && identityToken != null
                     && identityToken == other.identityToken
-                    && hostVersion == other.hostVersion
-                    && sameValue(appId, other.appId)
-                    && sameValue(version, other.version)
-                    && sameValue(activityUri, other.activityUri);
+                    && Objects.equals(appId, other.appId)
+                    && Objects.equals(version, other.version)
+                    && Objects.equals(activityUri, other.activityUri);
         }
     }
 
@@ -721,12 +711,10 @@ final class WebDocumentStartProbe implements AutoCloseable {
         static WebDisplayProfile profile(Owner owner, String requested) {
             return owner == null
                             || owner.identityToken == null
-                            || !RuntimePolicy.acceptsVersion(owner.hostVersion)
                             || route(requested) == null
                             || route(owner.activityUri) == null
                     ? null
-                    : WebDisplayProfile.match(
-                            owner.appId, owner.version, owner.activityUri, requested);
+                    : WebDisplayProfile.match(owner.appId, owner.activityUri, requested);
         }
 
         static boolean knownRoute(String requested) {

@@ -110,10 +110,12 @@ final class DiagnosticPolicy {
     }
 
     static String page(String appId) {
-        if ("20000243".equals(appId) || "68688004".equals(appId)) return "total-assets";
-        if ("2021001192699414".equals(appId) || "2060090000375934".equals(appId)) return "yuebao";
-        if ("20000793".equals(appId)) return "fund";
-        if ("77700300".equals(appId)) return "balance";
+        // 旧容器只供诊断归类，不参与显示匹配。
+        if ("20000243".equals(appId)) return PageRoute.TOTAL_ASSETS.key;
+        if ("2021001192699414".equals(appId)) return PageRoute.YUEBAO.key;
+        for (PageRoute route : PageRoute.values()) {
+            if (route.appId.equals(appId)) return route.key;
+        }
         return "unknown";
     }
 

@@ -3,7 +3,6 @@ package io.github.fengying.alipaydisplay;
 import android.app.Activity;
 import android.app.Application;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -57,7 +56,6 @@ final class NativeRuntime implements Application.ActivityLifecycleCallbacks {
     private final Set<String> observationStates = new java.util.HashSet<>();
     private volatile DisplayConfig snapshot = DisplayConfig.disabled();
     private boolean configReady;
-    private long hostVersion;
     private final CubeDrawDiagnostics cubeDiagnostics = new CubeDrawDiagnostics(() -> snapshot);
     private final WebDocumentStartProbe documentProbe;
     private ActiveRenderIdentity cubeOwner;
@@ -87,19 +85,6 @@ final class NativeRuntime implements Application.ActivityLifecycleCallbacks {
 
     void attachApplication(Application value) {
         if (application != null || !RuntimePolicy.PACKAGE.equals(value.getPackageName())) return;
-        try {
-            long version =
-                    value.getPackageManager()
-                            .getPackageInfo(value.getPackageName(), 0)
-                            .getLongVersionCode();
-            if (!RuntimePolicy.acceptsVersion(value.getPackageName(), version)) {
-                module.log(android.util.Log.INFO, "AlipayDisplay", "当前支付宝版本未适配；保持原样");
-                return;
-            }
-            hostVersion = version;
-        } catch (PackageManager.NameNotFoundException error) {
-            return;
-        }
         application = value;
         value.registerActivityLifecycleCallbacks(this);
         // 仅解析已有SDK类，不创建WebView或SDK核心。
@@ -842,7 +827,7 @@ final class NativeRuntime implements Application.ActivityLifecycleCallbacks {
                 scheduleCubeInspectionRetry();
                 return;
             }
-            if (!"77700300".equals(owner.appId)) {
+            if (!PageRoute.BALANCE.appId.equals(owner.appId)) {
                 clearCubeObservation();
                 return;
             }
@@ -862,9 +847,7 @@ final class NativeRuntime implements Application.ActivityLifecycleCallbacks {
                     owner.renderView,
                     ng,
                     owner.appId,
-                    hostVersion,
-                    owner.version,
-                    DiagnosticPolicy.routeFingerprint(DiagnosticPolicy.routeKey(owner.activityUri)),
+                    owner.routeFingerprint,
                     () ->
                             active == owner.activity
                                     && owner.same(ActiveRenderIdentity.capture(owner.activity))
@@ -872,21 +855,17 @@ final class NativeRuntime implements Application.ActivityLifecycleCallbacks {
             installCubeHooks(ng.getClass().getClassLoader());
             cubeDiagnostics.sampleExisting();
             scheduleBalanceSummary();
-            String proof =
-                    DiagnosticPolicy.versionFingerprint(owner.version)
-                            + ":"
-                            + DiagnosticPolicy.routeFingerprint(
-                                    DiagnosticPolicy.routeKey(owner.activityUri));
+            String versionProof = DiagnosticPolicy.versionFingerprint(owner.version);
+            String proof = versionProof + ":" + owner.routeFingerprint;
             if (observationStates.add("cube-owner:" + proof)) {
                 Log.i(
                         "AlipayDisplayDiag",
                         "cube-owner appId="
                                 + owner.appId
                                 + " versionFingerprint="
-                                + DiagnosticPolicy.versionFingerprint(owner.version)
+                                + versionProof
                                 + " routeFingerprint="
-                                + DiagnosticPolicy.routeFingerprint(
-                                        DiagnosticPolicy.routeKey(owner.activityUri))
+                                + owner.routeFingerprint
                                 + " ownerVerified=true");
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
@@ -948,19 +927,9 @@ final class NativeRuntime implements Application.ActivityLifecycleCallbacks {
         }
         for (Activity activity : renderCandidates) {
             ActiveRenderIdentity owner = ActiveRenderIdentity.capture(activity);
-            if (owner == null
-                    || !owner.owns(view)
-                    || !CubeDrawDiagnostics.Policy.discovery(
-                            owner.appId,
-                            hostVersion,
-                            owner.version,
-                            DiagnosticPolicy.routeFingerprint(
-                                    DiagnosticPolicy.routeKey(owner.activityUri)))) continue;
-            View ng = owner.uniqueDescendant("com.antfin.cube.cubebridge.view.CubeViewNgImpl");
-            if (ng == null
-                    || !ActiveRenderIdentity.inside(view, ng)
-                    || !ActiveRenderIdentity.inside(
-                            owner.renderView, activity.getWindow().getDecorView())) continue;
+            if (owner == null || !owner.owns(view)) continue;
+            View ng = findBalanceRoot(owner);
+            if (ng == null || !ActiveRenderIdentity.inside(view, ng)) continue;
             BalanceCanvasSession previous = balanceSessions.remove(activity);
             if (previous != null) previous.close();
             BalanceCanvasSession created =
@@ -992,25 +961,22 @@ final class NativeRuntime implements Application.ActivityLifecycleCallbacks {
         }
     }
 
-    /** 配置/回页时重新确认当前Ng；不依赖旧session或显示开关，不读取绘制文字。 */
+    /** 首次绘制和回页重绘共用同一套页面归属判断。 */
+    private static View findBalanceRoot(ActiveRenderIdentity owner) {
+        if (!PageRoute.BALANCE.matches(owner.appId, owner.routeFingerprint)
+                || !ActiveRenderIdentity.inside(
+                        owner.renderView, owner.activity.getWindow().getDecorView())) return null;
+        return owner.uniqueDescendant("com.antfin.cube.cubebridge.view.CubeViewNgImpl");
+    }
+
     private void invalidateCurrentBalanceViews(Activity activity) {
-        View ng = null;
         ActiveRenderIdentity owner = ActiveRenderIdentity.capture(activity);
-        if (owner != null
-                && CubeDrawDiagnostics.Policy.discovery(
-                        owner.appId,
-                        hostVersion,
-                        owner.version,
-                        DiagnosticPolicy.routeFingerprint(
-                                DiagnosticPolicy.routeKey(owner.activityUri)))) {
-            View current = owner.uniqueDescendant("com.antfin.cube.cubebridge.view.CubeViewNgImpl");
-            if (current != null
-                    && ActiveRenderIdentity.inside(current, owner.renderView)
-                    && ActiveRenderIdentity.inside(
-                            owner.renderView, activity.getWindow().getDecorView())
-                    && owner.same(ActiveRenderIdentity.capture(activity))) ng = current;
-        }
-        invalidateBalanceDescendants(ng, null, true);
+        if (owner == null) return;
+        View current = findBalanceRoot(owner);
+        if (current != null
+                && owner.owns(current)
+                && owner.same(ActiveRenderIdentity.capture(activity)))
+            invalidateBalanceDescendants(current, null, true);
     }
 
     private void invalidateBalanceDescendants(
@@ -1086,8 +1052,7 @@ final class NativeRuntime implements Application.ActivityLifecycleCallbacks {
             ActiveRenderIdentity owner = ActiveRenderIdentity.capture(activity);
             if (owner == null
                     || !owner.owns(view)
-                    || WebDisplayProfile.match(
-                                    owner.appId, owner.version, owner.activityUri, requestedUrl)
+                    || WebDisplayProfile.match(owner.appId, owner.activityUri, requestedUrl)
                             == null) continue;
             ActiveRenderIdentity previous = documentOwners.get(view);
             if (previous == null || !previous.same(owner)) {
@@ -1096,7 +1061,7 @@ final class NativeRuntime implements Application.ActivityLifecycleCallbacks {
                 previous = owner;
             }
             return new WebDocumentStartProbe.Owner(
-                    previous, owner.appId, owner.version, owner.activityUri, hostVersion);
+                    previous, owner.appId, owner.version, owner.activityUri);
         }
         return null;
     }
