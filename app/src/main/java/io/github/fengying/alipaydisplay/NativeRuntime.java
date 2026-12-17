@@ -463,37 +463,29 @@ final class NativeRuntime implements Application.ActivityLifecycleCallbacks {
     private void installBindingHooks(Class<?> type) {
         if (!bindingClasses.add(type)) return;
         try {
-            for (Method method : type.getDeclaredMethods()) {
-                if (method.getReturnType() != void.class) continue;
-                String name = method.getName();
-                boolean setData = "setData".equals(name);
-                if (!setData && !"M".equals(name) && !"O".equals(name)) continue;
-                Class<?>[] parameters = method.getParameterTypes();
-                boolean header =
-                        setData
-                                && parameters.length == 2
-                                && "com.alipay.android.render.engine.asset.model.AssetsCardModel"
-                                        .equals(parameters[0].getName())
-                                && parameters[1] == boolean.class;
-                boolean card =
-                        setData
-                                && (parameters.length == 4 || parameters.length == 5)
-                                && "com.alipay.android.render.engine.asset.model.AssetProfilesModel"
-                                        .equals(parameters[0].getName())
-                                && parameters[1] == boolean.class
-                                && parameters[2] == int.class
-                                && parameters[3] == int.class
-                                && (parameters.length == 4 || parameters[4] == int.class);
-                String[] parameterNames = new String[parameters.length];
-                for (int i = 0; i < parameters.length; i++)
-                    parameterNames[i] = parameters[i].getName();
-                boolean delegate =
-                        BindingHookPolicy.isHeaderDelegate(
-                                method.getDeclaringClass().getName(),
-                                name,
-                                method.getReturnType().getName(),
-                                parameterNames);
-                if (!header && !card && !delegate) continue;
+            String headerModel = "com.alipay.android.render.engine.asset.model.AssetsCardModel";
+            Method[] methods = type.getDeclaredMethods();
+            Method delegate =
+                    BindingHookPolicy.findHeaderDelegate(type.getName(), headerModel, methods);
+            for (Method method : methods) {
+                if (method != delegate) {
+                    if (!"setData".equals(method.getName()) || method.getReturnType() != void.class)
+                        continue;
+                    Class<?>[] parameters = method.getParameterTypes();
+                    boolean header =
+                            parameters.length == 2
+                                    && headerModel.equals(parameters[0].getName())
+                                    && parameters[1] == boolean.class;
+                    boolean card =
+                            (parameters.length == 4 || parameters.length == 5)
+                                    && "com.alipay.android.render.engine.asset.model.AssetProfilesModel"
+                                            .equals(parameters[0].getName())
+                                    && parameters[1] == boolean.class
+                                    && parameters[2] == int.class
+                                    && parameters[3] == int.class
+                                    && (parameters.length == 4 || parameters[4] == int.class);
+                    if (!header && !card) continue;
+                }
                 module.hook(method)
                         .intercept(
                                 chain -> {

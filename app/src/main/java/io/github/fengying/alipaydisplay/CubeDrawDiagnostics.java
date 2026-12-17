@@ -874,13 +874,13 @@ final class CubeDrawDiagnostics implements AutoCloseable {
         }
 
         static boolean identity(String appId, long version) {
-            return "77700300".equals(appId) && version == 212370L;
+            return "77700300".equals(appId) && RuntimePolicy.acceptsVersion(version);
         }
 
         static boolean discovery(
                 String appId, long version, String resource, String routeFingerprint) {
             return identity(appId, version)
-                    && "0.1.2610191118.5".equals(resource)
+                    && ("0.1.2610191118.5".equals(resource) || "0.1.2611251630.50".equals(resource))
                     && "bf0155f27c322f06e77362dbb3c41988efdae4e371fd0cda6f04d89a729a9eef"
                             .equals(routeFingerprint);
         }

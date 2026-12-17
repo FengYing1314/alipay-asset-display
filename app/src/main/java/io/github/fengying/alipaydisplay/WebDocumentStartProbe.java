@@ -721,7 +721,7 @@ final class WebDocumentStartProbe implements AutoCloseable {
         static WebDisplayProfile profile(Owner owner, String requested) {
             return owner == null
                             || owner.identityToken == null
-                            || owner.hostVersion != 212370L
+                            || !RuntimePolicy.acceptsVersion(owner.hostVersion)
                             || route(requested) == null
                             || route(owner.activityUri) == null
                     ? null

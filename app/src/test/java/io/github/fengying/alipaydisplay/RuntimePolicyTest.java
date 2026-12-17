@@ -18,10 +18,19 @@ public class RuntimePolicyTest {
     }
 
     @Test
-    public void unknownVersionAndActivityRemainUntouched() {
+    public void onlyObservedHostBuildsAreAccepted() {
         assertTrue(RuntimePolicy.acceptsVersion(RuntimePolicy.PACKAGE, 212370));
+        assertTrue(RuntimePolicy.acceptsVersion(RuntimePolicy.PACKAGE, 212610));
         assertFalse(RuntimePolicy.acceptsVersion(RuntimePolicy.PACKAGE, 212371));
+        assertFalse(RuntimePolicy.acceptsVersion(RuntimePolicy.PACKAGE, 212609));
+        assertFalse(RuntimePolicy.acceptsVersion(RuntimePolicy.PACKAGE, 212611));
+        assertFalse(RuntimePolicy.acceptsVersion(RuntimePolicy.PACKAGE, (1L << 32) + 212610));
         assertFalse(RuntimePolicy.acceptsVersion("another.package", 212370));
+        assertFalse(RuntimePolicy.acceptsVersion("another.package", 212610));
+    }
+
+    @Test
+    public void unknownActivityRemainsUntouched() {
         assertTrue(RuntimePolicy.isWealthActivity(RuntimePolicy.PACKAGE + ".AlipayLogin"));
         assertFalse(
                 RuntimePolicy.isWealthActivity(
