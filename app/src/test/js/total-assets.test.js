@@ -20,7 +20,7 @@ function fixture(profile = 'total-assets') {
       weakMaps.push(this);
     }
     set(key, value) {
-      if (value && value.text && value.aria) capturedBindings.add(value);
+      if (value?.text && (value.aria || value.fields)) capturedBindings.add(value);
       return super.set(key, value);
     }
   }
@@ -165,7 +165,9 @@ function fixture(profile = 'total-assets') {
           tokens.some((token) =>
             token[0] === '#'
               ? node.getAttribute('id') === token.slice(1)
-              : (node.getAttribute('class') || '').split(/\s+/).includes(token.slice(1)),
+              : token[0] === '.'
+                ? (node.getAttribute('class') || '').split(/\s+/).includes(token.slice(1))
+                : node.tagName === token.toUpperCase(),
           )
         )
           result.push(node);
@@ -286,7 +288,7 @@ function fixture(profile = 'total-assets') {
   function abandon(overrides = {}) {
     return dispatch({ op: 'abandon', ...command, ...overrides });
   }
-  function memoryState() {
+  function memoryState(...optionalNodes) {
     const nodes = [
       totalText,
       total,
@@ -298,13 +300,14 @@ function fixture(profile = 'total-assets') {
       fund.scope,
       yuebaoDetailsText,
       yuebaoDetailsScope,
+      ...optionalNodes,
     ];
     return {
       owners: weakMaps
         .slice(0, 2)
         .reduce((count, map) => count + nodes.filter((node) => map.has(node)).length, 0),
       cleared: Array.from(capturedBindings).every((binding) =>
-        [binding.text, binding.aria].every(
+        (binding.fields || [binding.text, binding.aria]).every(
           (field) => field.host === null && field.applied === null && !field.fresh && !field.owned,
         ),
       ),
@@ -1284,4 +1287,391 @@ test('余额宝纯数字同值回声同样不能被下一配置及停用当作�
   assert.equal(f.details.text.nodeValue, '222.22');
   assert.equal(f.stop({ revision: next.revision }).restored, 0);
   assert.equal(f.details.text.nodeValue, '222.22');
+});
+
+function withTotalIncome() {
+  const f = fixture();
+  const title = f.element('DIV', {}, f.text('昨日收益'));
+  const amount = f.text('+1.23');
+  const leaf = f.element('SPAN', { 'aria-label': '+1.23' }, amount);
+  let value = leaf;
+  for (let i = 0; i < 4; i++) value = f.element('DIV', {}, value);
+  const scope = f.element(
+    'DIV',
+    { 'aria-label': '昨日收益：1.23元' },
+    f.element('DIV', {}, f.element('DIV', {}, title), value),
+  );
+  const header = f.overview.children[0];
+  f.overview.remove(header);
+  const section = f.element('DIV', {}, header, scope, f.element('DIV'));
+  f.overview.append(section);
+  const applyIncome = (totalIncome, revision = '9007199254740993') =>
+    f.apply({ amounts: { ...f.command.amounts, totalIncome }, revision });
+  return { ...f, title, amount, leaf, scope, section, applyIncome };
+}
+
+test('总资产昨日收益可选，按同一原文同步金额和两处朗读且不影响明细', () => {
+  const f = withTotalIncome();
+  assert.equal(f.applyIncome('-1,234.56').applied, 4);
+  assert.equal(f.amount.nodeValue, '-1,234.56');
+  assert.equal(f.leaf.getAttribute('aria-label'), '-1,234.56');
+  assert.equal(f.scope.getAttribute('aria-label'), '昨日收益：-1,234.56元');
+  assert.equal(f.fund.gainText.nodeValue, '-0.30');
+  assert.equal(f.applyIncome('+8.80').status, 'revision-conflict');
+  f.applyIncome('+8.80', '9007199254740994');
+  assert.equal(f.scope.getAttribute('aria-label'), '昨日收益：8.80元');
+  f.applyIncome('', '9007199254740995');
+  assert.equal(f.amount.nodeValue, '+1.23');
+  assert.equal(f.leaf.getAttribute('aria-label'), '+1.23');
+  assert.equal(f.scope.getAttribute('aria-label'), '昨日收益：1.23元');
+  assert.equal(f.totalText.nodeValue, '9,999.99');
+});
+
+test('旧配置、别名、朗读不一致或位置不明均不接管昨日收益', () => {
+  const old = withTotalIncome();
+  old.apply();
+  assert.equal(old.amount.nodeValue, '+1.23');
+  for (const change of [
+    (f) => (f.title.firstChild.nodeValue = '累计收益'),
+    (f) => f.leaf.setAttribute('aria-label', '+9.80'),
+    (f) => f.scope.setAttribute('aria-label', '昨日收益：1.23元，预计收益1元'),
+    (f) => f.section.append(f.element('DIV')),
+    (f) => f.scope.setAttribute('aria-hidden', 'true'),
+  ]) {
+    const f = withTotalIncome();
+    change(f);
+    assert.equal(f.applyIncome('0.00').applied, 4);
+    assert.equal(f.amount.nodeValue, '+1.23');
+  }
+  for (const value of ['1e3', '+1.234', '+000.00', '+1,000,000,000.00', '10.00', null]) {
+    assert.equal(withTotalIncome().applyIncome(value).status, 'invalid-config');
+  }
+});
+
+test('收益失去归属时清除自有输出，隐藏后不从缓存恢复', () => {
+  const f = withTotalIncome();
+  f.applyIncome('+8.80');
+  f.scope.setAttribute('aria-label', '昨日收益，金额隐藏');
+  f.flush();
+  assert.equal(f.amount.nodeValue, '****');
+  assert.equal(f.leaf.getAttribute('aria-label'), '****');
+  f.scope.setAttribute('aria-label', '昨日收益：1.23元');
+  f.flush();
+  assert.equal(f.amount.nodeValue, '****');
+  f.amount.nodeValue = '+2.34';
+  f.leaf.setAttribute('aria-label', '+2.34');
+  f.scope.setAttribute('aria-label', '昨日收益：2.34元');
+  f.flush();
+  assert.equal(f.amount.nodeValue, '+8.80');
+  f.stop();
+  assert.equal(f.amount.nodeValue, '+2.34');
+  assert.equal(f.scope.getAttribute('aria-label'), '昨日收益：2.34元');
+});
+
+test('收益写入及还原时同步隐藏，不继续写入数字或回放原文', () => {
+  for (const restore of [false, true]) {
+    for (const key of ['scope', 'total']) {
+      const f = withTotalIncome();
+      if (restore) f.applyIncome('+8.80');
+      f.amount.afterWrite = (value) => {
+        if (value === (restore ? '+1.23' : '+8.80')) f[key].setAttribute('aria-label', '金额隐藏');
+      };
+      if (restore) f.stop();
+      else f.applyIncome('+8.80');
+      f.flush();
+      assert.equal(f.amount.nodeValue, '****');
+      assert.doesNotMatch(f.scope.getAttribute('aria-label'), /8\.80/);
+    }
+  }
+});
+
+function withYuebaoIncome() {
+  const f = fixture('yuebao');
+  const amount = f.text('+25.61');
+  const title = f.element('DIV', { 'aria-hidden': 'true' }, f.text('累计收益(元)'));
+  const cell = f.element(
+    'DIV',
+    { 'aria-hidden': 'true' },
+    f.element('DIV', {}, f.element('SPAN', {}, amount)),
+  );
+  const scope = f.element('DIV', { role: 'button', 'aria-label': '累计收益+25.61元' }, title, cell);
+  const columns = f.element(
+    'DIV',
+    {},
+    f.element('DIV', {}, f.text('暂无收益')),
+    scope,
+    f.element('DIV', {}, f.text('1.23%')),
+  );
+  f.body.remove(f.details.root);
+  f.body.append(
+    f.element(
+      'DIV',
+      {},
+      f.details.root,
+      f.element('DIV'),
+      f.element('DIV', {}, f.element('DIV'), columns),
+    ),
+  );
+  const applyIncome = (yuebaoCumulativeIncome, revision = f.command.revision) =>
+    f.apply({ amounts: { ...f.command.amounts, yuebaoCumulativeIncome }, revision });
+  return { ...f, title, amount, scope, cell, columns, applyIncome };
+}
+
+function withReports() {
+  const f = withTotalIncome();
+  function report(title, label, original, ranking) {
+    const heading = f.element('H3', {}, f.text(title));
+    const caption = f.element('SPAN', {}, f.text(label));
+    const text = f.text(original);
+    const leaf = f.element('SPAN', {}, text);
+    const value = f.element('SPAN', {}, f.element('SPAN', {}, leaf));
+    const row = f.element('DIV', {}, f.element('SPAN'), caption, value);
+    if (ranking) row.append(f.element('SPAN', {}, f.text('跑赢'), f.element('SPAN', {}, ranking)));
+    const scope = f.element('DIV', {}, heading, row, f.element('DIV'));
+    f.body.append(scope);
+    return { heading, caption, text, leaf, value, row, scope };
+  }
+  const ranking = f.text('87.60%');
+  const month = report('11月理财收益报告', '月收益', '+123.45');
+  const year = report('本年理财成绩', '收益率', '-1.25%', ranking);
+  const values = { totalIncome: '+2.30', totalMonthIncome: '-1,234.56', totalYearRate: '+8.76%' };
+  const applyReports = (fields = values, revision = f.command.revision) =>
+    f.apply({ amounts: { ...f.command.amounts, ...fields }, revision });
+  return { ...f, month, year, ranking, values, applyReports };
+}
+
+test('余额宝首次应用同步累计收益和朗读，清空及停用不改变相邻列', () => {
+  const f = withYuebaoIncome();
+  assert.equal(f.applyIncome('-1,234.56').applied, 1);
+  assert.equal(f.amount.nodeValue, '-1,234.56');
+  assert.equal(f.scope.getAttribute('aria-label'), '累计收益-1,234.56元');
+  assert.equal(f.columns.children[0].textContent, '暂无收益');
+  assert.equal(f.columns.children[2].textContent, '1.23%');
+  assert.equal(f.applyIncome('0.00').status, 'revision-conflict');
+  f.applyIncome('', '9007199254740994');
+  assert.equal(f.amount.nodeValue, '+25.61');
+  assert.equal(f.scope.getAttribute('aria-label'), '累计收益+25.61元');
+  assert.equal(f.details.text.nodeValue, '222.22');
+  f.applyIncome('0.00', '9007199254740995');
+  assert.equal(f.amount.nodeValue, '0.00');
+  assert.equal(f.stop({ revision: '9007199254740995' }).restored, 1);
+  assert.equal(f.amount.nodeValue, '+25.61');
+  assert.equal(f.scope.getAttribute('aria-label'), '累计收益+25.61元');
+});
+
+test('余额宝旧配置、错误标题、错误列或朗读数值不符时不接管累计收益', () => {
+  const old = withYuebaoIncome();
+  old.apply();
+  assert.equal(old.amount.nodeValue, '+25.61');
+  for (const change of [
+    (f) => (f.title.firstChild.nodeValue = '昨日收益(元)'),
+    (f) => f.title.setAttribute('aria-hidden', 'false'),
+    (f) => f.cell.setAttribute('aria-hidden', 'false'),
+    (f) => f.scope.setAttribute('role', 'text'),
+    (f) => f.scope.setAttribute('aria-label', '累计收益+25.62元'),
+    (f) => f.columns.setAttribute('aria-hidden', 'true'),
+    (f) => f.columns.append(f.element('DIV')),
+    (f) => f.cell.append(f.element('SPAN')),
+  ]) {
+    const f = withYuebaoIncome();
+    change(f);
+    const spoken = f.scope.getAttribute('aria-label');
+    assert.equal(f.applyIncome('+9.99').applied, 1);
+    assert.equal(f.amount.nodeValue, '+25.61');
+    assert.equal(f.scope.getAttribute('aria-label'), spoken);
+  }
+});
+
+test('余额宝累计收益在总金额隐藏后等待宿主提供新金额和新朗读', () => {
+  const f = withYuebaoIncome();
+  f.applyIncome('+9.99');
+  f.details.scope.setAttribute('aria-label', '总金额隐藏');
+  f.flush();
+  assert.equal(f.amount.nodeValue, '****');
+  assert.doesNotMatch(f.scope.getAttribute('aria-label'), /[0-9]/);
+  f.details.text.nodeValue = '56.00';
+  f.details.scope.setAttribute('aria-label', '总金额56.00元');
+  f.flush();
+  assert.equal(f.details.text.nodeValue, '222.22');
+  assert.equal(f.amount.nodeValue, '****');
+  f.amount.nodeValue = '+26.12';
+  f.scope.setAttribute('aria-label', '累计收益+26.12元');
+  f.flush();
+  assert.equal(f.amount.nodeValue, '+9.99');
+  f.stop();
+  assert.equal(f.amount.nodeValue, '+26.12');
+  assert.equal(f.scope.getAttribute('aria-label'), '累计收益+26.12元');
+});
+
+test('总资产首次应用三个选填项，报告只改月收益和本年收益率，保留跑赢排名', () => {
+  const f = withReports();
+  const reply = f.applyReports();
+  assert.equal(reply.targets, 4);
+  assert.equal(reply.applied, 4);
+  assert.equal(f.amount.nodeValue, '+2.30');
+  assert.equal(f.month.text.nodeValue, '-1,234.56');
+  assert.equal(f.year.text.nodeValue, '+8.76%');
+  assert.equal(f.ranking.nodeValue, '87.60%');
+  assert.equal(f.year.leaf.getAttribute('aria-label'), null);
+  assert.equal(f.applyReports({ ...f.values, totalYearRate: '0.00%' }).status, 'revision-conflict');
+  assert.equal(f.stop().restored, 4);
+  assert.equal(f.amount.nodeValue, '+1.23');
+  assert.equal(f.month.text.nodeValue, '+123.45');
+  assert.equal(f.year.text.nodeValue, '-1.25%');
+  assert.equal(f.ranking.nodeValue, '87.60%');
+});
+
+test('旧配置不接管报告；月收益与年收益率分别校验金额、单位和精度', () => {
+  const f = withReports();
+  f.apply();
+  assert.equal(f.month.text.nodeValue, '+123.45');
+  assert.equal(f.year.text.nodeValue, '-1.25%');
+  for (const fields of [
+    { totalMonthIncome: '+1.23%' },
+    { totalMonthIncome: '+1.234' },
+    { totalYearRate: '+1.23' },
+    { totalYearRate: '1.23%' },
+    { totalYearRate: '0.00%%' },
+    { totalYearRate: 1.23 },
+  ]) {
+    assert.equal(f.applyReports(fields).status, 'invalid-config');
+  }
+  f.month.heading.firstChild.nodeValue = '02月理财收益报告';
+  f.applyReports({ totalMonthIncome: '0.00', totalYearRate: '0.00%' }, '9007199254740994');
+  assert.equal(f.month.text.nodeValue, '0.00');
+  assert.equal(f.year.text.nodeValue, '0.00%');
+  assert.equal(f.ranking.nodeValue, '87.60%');
+});
+
+test('报告标题重复或越界、金额错位、单位或朗读不符只阻断对应项', () => {
+  for (const [key, change] of [
+    ['month', (f) => (f.month.heading.firstChild.nodeValue = '13月理财收益报告')],
+    ['month', (f) => f.body.append(f.element('H3', {}, f.text('2月理财收益报告')))],
+    ['month', (f) => (f.month.caption.firstChild.nodeValue = '累计收益')],
+    ['month', (f) => (f.month.text.nodeValue = '+5.12%')],
+    ['month', (f) => f.month.value.setAttribute('aria-label', '收益隐藏')],
+    ['year', (f) => (f.year.heading.firstChild.nodeValue = '上年理财成绩')],
+    ['year', (f) => f.body.append(f.element('H3', {}, f.text('本年理财成绩')))],
+    ['year', (f) => (f.year.caption.firstChild.nodeValue = '跑赢')],
+    ['year', (f) => (f.year.text.nodeValue = '-1.25')],
+    ['year', (f) => f.year.value.append(f.element('SPAN', {}, f.text('+3.45%')))],
+    ['year', (f) => f.year.heading.setAttribute('aria-hidden', 'true')],
+  ]) {
+    const f = withReports();
+    change(f);
+    const original = f[key].text.nodeValue;
+    assert.equal(f.applyReports().applied, 4);
+    assert.equal(f[key].text.nodeValue, original);
+    if (key === 'month') assert.equal(f.year.text.nodeValue, '+8.76%');
+    else assert.equal(f.month.text.nodeValue, '-1,234.56');
+    assert.equal(f.ranking.nodeValue, '87.60%');
+  }
+});
+
+test('总资产隐藏后不回放报告数字，收到新值时分别恢复', () => {
+  const f = withReports();
+  f.applyReports();
+  f.total.setAttribute('aria-label', '总资产金额隐藏');
+  f.flush();
+  assert.equal(f.month.text.nodeValue, '****');
+  assert.equal(f.year.text.nodeValue, '****');
+  f.totalText.nodeValue = '81.00';
+  f.total.setAttribute('aria-label', '总资产81.00元');
+  f.flush();
+  assert.equal(f.month.text.nodeValue, '****');
+  assert.equal(f.year.text.nodeValue, '****');
+  f.month.text.nodeValue = '-4.50';
+  f.flush();
+  assert.equal(f.month.text.nodeValue, '-1,234.56');
+  assert.equal(f.year.text.nodeValue, '****');
+  f.year.text.nodeValue = '+2.75%';
+  f.flush();
+  assert.equal(f.year.text.nodeValue, '+8.76%');
+  f.stop();
+  assert.equal(f.month.text.nodeValue, '-4.50');
+  assert.equal(f.year.text.nodeValue, '+2.75%');
+  assert.equal(f.ranking.nodeValue, '87.60%');
+});
+
+test('同批清空或停用时，最后一项同步触发隐藏也要遮住先还原的昨日和月收益', () => {
+  for (const stop of [true, false]) {
+    const f = withReports();
+    f.applyReports();
+    let hidden = false;
+    f.year.text.afterWrite = (value) => {
+      if (value !== '-1.25%') return;
+      hidden = true;
+      f.total.setAttribute('aria-label', '总资产金额隐藏');
+    };
+    if (stop) assert.equal(f.stop().status, 'stopped');
+    else f.applyReports({}, '9007199254740994');
+    f.flush();
+    assert.equal(hidden, true);
+    for (const node of [f.amount, f.month.text, f.year.text]) assert.equal(node.nodeValue, '****');
+    assert.doesNotMatch(f.leaf.getAttribute('aria-label'), /[0-9]/);
+    assert.doesNotMatch(f.scope.getAttribute('aria-label'), /[0-9]/);
+    assert.equal(f.ranking.nodeValue, '87.60%');
+  }
+});
+
+test('放弃文档时清掉可选字段归属和原文，不在新页面回写数字', () => {
+  const total = withReports();
+  const yuebao = withYuebaoIncome();
+  total.applyReports();
+  yuebao.applyIncome('+7.77');
+  for (const [f, nodes, count] of [
+    [total, [total.amount, total.leaf, total.scope, total.month.text, total.year.text], 13],
+    [yuebao, [yuebao.amount, yuebao.scope], 4],
+  ]) {
+    assert.equal(f.memoryState(...nodes).owners, count);
+    const before = f.mutationCount();
+    f.win.location.href += '-other';
+    assert.equal(f.abandon().status, 'abandoned');
+    assert.equal(f.mutationCount(), before);
+    assert.deepEqual(f.memoryState(...nodes), { owners: 0, cleared: true, observations: 0 });
+  }
+});
+
+test('余额宝累计收益单独隐藏后恢复，仍监听新数字和朗读', () => {
+  const f = withYuebaoIncome();
+  f.applyIncome('+9.99');
+  f.scope.setAttribute('style', 'display:none');
+  f.flush();
+  assert.equal(f.amount.nodeValue, '****');
+  assert.doesNotMatch(f.scope.getAttribute('aria-label'), /[0-9]/);
+  f.scope.setAttribute('style', 'display:block');
+  f.flush();
+  assert.equal(f.amount.nodeValue, '****');
+  f.amount.nodeValue = '+26.12';
+  f.scope.setAttribute('aria-label', '累计收益+26.12元');
+  f.flush();
+  assert.equal(f.amount.nodeValue, '+9.99');
+  assert.equal(f.scope.getAttribute('aria-label'), '累计收益+9.99元');
+  f.stop();
+  assert.equal(f.amount.nodeValue, '+26.12');
+});
+
+test('总资产报告区单独隐藏后恢复，收到新数字即可应用，停用时归还新值', () => {
+  const f = withReports();
+  f.applyReports();
+  f.month.scope.setAttribute('style', 'display:none');
+  f.year.scope.setAttribute('aria-hidden', 'true');
+  f.flush();
+  assert.equal(f.month.text.nodeValue, '****');
+  assert.equal(f.year.text.nodeValue, '****');
+  assert.equal(f.amount.nodeValue, '+2.30');
+  f.month.scope.setAttribute('style', 'display:block');
+  f.year.scope.setAttribute('aria-hidden', 'false');
+  f.flush();
+  assert.equal(f.month.text.nodeValue, '****');
+  assert.equal(f.year.text.nodeValue, '****');
+  f.month.text.nodeValue = '+4.56';
+  f.year.text.nodeValue = '+1.20%';
+  f.flush();
+  assert.equal(f.month.text.nodeValue, '-1,234.56');
+  assert.equal(f.year.text.nodeValue, '+8.76%');
+  f.stop();
+  assert.equal(f.month.text.nodeValue, '+4.56');
+  assert.equal(f.year.text.nodeValue, '+1.20%');
+  assert.equal(f.ranking.nodeValue, '87.60%');
 });

@@ -14,12 +14,16 @@
   const ownRecords = new WeakMap();
   // 每个scope/kind只留最后一次模块实际输出；数字失归属后不能凭同值自证宿主来源。
   const moduleAmounts = new WeakMap();
+  const lastIncome = new WeakMap();
   const retired = new Set();
   const doc = document;
   let state = null;
   let observer = null;
   let roots = [];
   let bindings = new Map();
+  const incomes = new Map();
+  const totalFields = ['totalIncome', 'totalMonthIncome', 'totalYearRate'];
+  const yuebaoFields = ['yuebaoCumulativeIncome'];
   let writing = false;
   let processing = false;
   let sequence = 0;
@@ -67,6 +71,7 @@
           return result('unavailable');
         // prepare只改私有状态；旧字段在下一次受验证的apply/stop时才处理。
         disconnect(false);
+        for (const income of incomes.values()) income.stale = true;
         if (state && state.nativeSession !== command.nativeSession)
           retired.add(state.nativeSession);
         for (const binding of bindings.values()) {
@@ -113,9 +118,14 @@
         state.revision = command.revision;
         return stop();
       }
+      const optional = profile === 'total-assets' ? totalFields : yuebaoFields;
       if (
         command.op !== 'apply' ||
         !command.amounts ||
+        optional.some((key) => {
+          const value = command.amounts[key];
+          return value !== undefined && value !== '' && !validIncome(key, value);
+        }) ||
         Object.keys(kinds).some(
           (kind) =>
             typeof command.amounts[kind] !== 'string' ||
@@ -128,7 +138,8 @@
       if (
         state.revision === command.revision &&
         state.amounts &&
-        Object.keys(kinds).some((kind) => state.amounts[kind] !== command.amounts[kind])
+        (Object.keys(kinds).some((kind) => state.amounts[kind] !== command.amounts[kind]) ||
+          optional.some((key) => (state.amounts[key] || '') !== (command.amounts[key] || '')))
       )
         return result('revision-conflict');
       state.revision = command.revision;
@@ -208,8 +219,9 @@
         if (currentText(binding) || currentAria(binding)) masked++;
         invalidate(binding);
       }
-      forget(binding);
     }
+    syncIncomes(next, null);
+    for (const binding of bindings.values()) forget(binding);
     bindings.clear();
     state.targets = 0;
     state.stopped = true;
@@ -220,6 +232,7 @@
   function abandon() {
     // 身份失效只清内存；绝不在未知路由恢复或遮写任何DOM字段。
     disconnect(false);
+    for (const income of incomes.values()) forgetIncome(income);
     for (const binding of bindings.values()) forget(binding);
     bindings.clear();
     if (state) {
@@ -248,12 +261,19 @@
     const next = shape();
     state.targets = next ? next.found.size : 0;
     if (!next) {
+      syncIncomes(null, null);
       for (const binding of bindings.values()) {
         invalidate(binding);
         forget(binding);
       }
       bindings.clear();
       return;
+    }
+    for (const key of optionalFields()) {
+      if (!state.amounts[key] && !incomes.has(key)) continue;
+      const target = incomeTarget(next, key);
+      if (target && !next.roots.some((root) => root.contains(target.scope)))
+        next.roots.push(target.scope);
     }
     attach(next.roots);
     const freshReplacements = new Set();
@@ -337,6 +357,7 @@
       if (!currentDocument()) return;
       if (!trusted(binding)) maskOwned(binding);
     }
+    syncIncomes(next, state.amounts);
   }
   function consume(records) {
     if (!records.length) return;
@@ -369,6 +390,20 @@
           continue;
         }
         const eventSequence = ++sequence;
+        for (const income of incomes.values()) {
+          for (const field of income.fields) {
+            if (fieldMatches(record, field)) {
+              releaseField(income, field);
+              income.stale = true;
+            }
+          }
+          if (
+            record.type === 'attributes' &&
+            record.target.contains(income.text) &&
+            (record.attributeName === 'class' || hiddenAttribute(record.attributeName, value))
+          )
+            income.stale = true;
+        }
         for (const binding of bindings.values()) {
           if (fieldMatches(record, binding.text) || fieldMatches(record, binding.aria)) {
             touched.add(binding);
@@ -982,6 +1017,196 @@
       if (text) found.set(kind, { root: assets[0], scope, text });
     }
     return { roots: [overview, assets[0]], found };
+  }
+  // 选填项随已公开的主金额生效，单项不匹配不影响原有资产回执。
+  function optionalFields() {
+    return state.profile === 'yuebao' ? yuebaoFields : totalFields;
+  }
+  function incomeTarget(next, key) {
+    const kind = state.profile === 'yuebao' ? 'yuebao' : 'total';
+    const candidate = next?.found.get(kind);
+    if (!candidate) return null;
+    if (kind === 'yuebao') return yuebaoIncome(candidate.root);
+    if (key !== 'totalIncome') return reportTarget(key);
+    const section = candidate.scope.parentElement?.parentElement;
+    if (section?.children.length !== 3 || section.children[0] !== candidate.scope.parentElement)
+      return null;
+    const scope = section.children[1];
+    const row = scope.children[0];
+    if (
+      scope.children.length !== 1 ||
+      row.children.length !== 2 ||
+      row.children[0].textContent !== '昨日收益'
+    )
+      return null;
+    let leaf = row.children[1];
+    for (let i = 0; i < 4; i++) {
+      if (leaf.tagName !== 'DIV' || leaf.children.length !== 1) return null;
+      leaf = leaf.children[0];
+    }
+    const text = findTextLeaf(leaf);
+    return text ? { scope, leaf, text, label: '昨日收益', title: row.children[0] } : null;
+  }
+  function yuebaoIncome(root) {
+    const columns = root.parentElement?.children[2]?.children[1];
+    if (columns?.children.length !== 3) return null;
+    const scope = columns.children[1];
+    const [title, cell] = scope.children;
+    if (
+      scope.getAttribute('role') !== 'button' ||
+      scope.children.length !== 2 ||
+      title.textContent !== '累计收益(元)' ||
+      title.getAttribute('aria-hidden') !== 'true' ||
+      cell.getAttribute('aria-hidden') !== 'true' ||
+      cell.children.length !== 1 ||
+      cell.children[0].children.length !== 1
+    )
+      return null;
+    const text = findTextLeaf(cell.children[0].children[0]);
+    return text ? { scope, text, label: '累计收益', proxy: cell, title } : null;
+  }
+  function reportTarget(key) {
+    const rate = key === 'totalYearRate';
+    const headers = Array.from(doc.querySelectorAll('h3')).filter((node) =>
+      rate
+        ? node.textContent === '本年理财成绩'
+        : /^(?:0?[1-9]|1[0-2])月理财收益报告$/.test(node.textContent),
+    );
+    if (headers.length !== 1) return null;
+    const scope = headers[0].parentElement;
+    if (scope.children.length !== 3 || scope.children[0] !== headers[0]) return null;
+    const row = scope.children[1];
+    const label = rate ? '收益率' : '月收益';
+    if (
+      row.tagName !== 'DIV' ||
+      row.children.length !== (rate ? 4 : 3) ||
+      row.children[1].tagName !== 'SPAN' ||
+      row.children[1].textContent !== label
+    )
+      return null;
+    // 两层 span 内是报告主值，右边的“跑赢”百分比不参与匹配。
+    const value = row.children[2];
+    if (
+      value.tagName !== 'SPAN' ||
+      value.children.length !== 1 ||
+      value.children[0].tagName !== 'SPAN' ||
+      value.children[0].children.length !== 1
+    )
+      return null;
+    const text = findTextLeaf(value.children[0].children[0]);
+    if (!text || value.textContent !== text.nodeValue) return null;
+    for (let node = text.parentElement; node !== scope; node = node.parentElement)
+      if (node.getAttribute('aria-label') !== null) return null;
+    return { scope, text, label, textOnly: true, title: row.children[1], heading: headers[0] };
+  }
+  function validIncome(key, value) {
+    if (typeof value !== 'string') return false;
+    if (key === 'totalYearRate') {
+      if (!value.endsWith('%')) return false;
+      value = value.slice(0, -1);
+    }
+    return /^(?:0\.00|[+-](?!0\.00$)(?:0|[1-9][0-9]{0,2}(?:,[0-9]{3}){0,2})\.[0-9]{2})$/.test(
+      value,
+    );
+  }
+  function incomeLabel(key, value) {
+    return key === 'totalIncome'
+      ? '昨日收益：' + value.replace(/^\+/, '') + '元'
+      : '累计收益' + value + '元';
+  }
+  function forgetIncome(income) {
+    for (const field of income.fields) {
+      releaseField(income, field);
+      field.host = null;
+    }
+    incomes.delete(income.key);
+  }
+  function maskIncome(income) {
+    for (const field of income.fields) {
+      if (field.owned && field.applied === valueOf(field))
+        write(income, field, field.node === income.scope ? income.label + '，金额隐藏' : '****');
+    }
+    forgetIncome(income);
+  }
+  function sameIncome(income, target) {
+    return !income.stale && target?.text === income.text && target.scope === income.scope;
+  }
+  function verifiedIncome(next, key) {
+    const primary = state.profile === 'yuebao' ? 'yuebao' : 'total';
+    const binding = bindings.get(primary);
+    const candidate = next?.found.get(primary);
+    if (
+      !binding ||
+      candidate?.scope !== binding.scope ||
+      candidate.text !== binding.text.node ||
+      !trusted(binding)
+    )
+      return null;
+    // 已知结构即使临时隐藏也继续观察，只有重新公开并验证来源后才写入。
+    const target = incomeTarget(next, key);
+    if (
+      !target ||
+      !visible(target.text, target.proxy) ||
+      !visible(target.title, target.proxy ? target.title : null) ||
+      (target.heading && !visible(target.heading))
+    )
+      return null;
+    return target;
+  }
+  function syncIncomes(next, amounts) {
+    if (!state || !currentDocument()) return;
+    for (const key of optionalFields()) {
+      const value = amounts?.[key];
+      if (incomes.has(key) || value) syncIncome(key, verifiedIncome(next, key), value);
+    }
+    // 还原最后一项时也可能触发整页隐藏，所有已归还字段保留归属到本轮结束。
+    for (const income of incomes.values()) {
+      if (!sameIncome(income, verifiedIncome(next, income.key))) maskIncome(income);
+      else if (!amounts?.[income.key]) forgetIncome(income);
+    }
+  }
+  function syncIncome(key, target, value) {
+    let income = incomes.get(key);
+    if (
+      income &&
+      (!sameIncome(income, target) ||
+        !income.fields.every((field) => field.owned && field.applied === valueOf(field)))
+    ) {
+      maskIncome(income);
+      income = null;
+    }
+    if (!target || (!value && !income)) return;
+    const { scope, leaf, text, label, textOnly } = target;
+    if (!income) {
+      const source = text.nodeValue;
+      if (
+        !validIncome(key, source) ||
+        source === lastIncome.get(scope) ||
+        (leaf && leaf.getAttribute('aria-label') !== source) ||
+        (!textOnly && scope.getAttribute('aria-label') !== incomeLabel(key, source))
+      )
+        return;
+      const nodes = textOnly ? [text] : leaf ? [text, leaf, scope] : [text, scope];
+      const fields = nodes.map((node) => ({
+        node,
+        type: node === text ? 'characterData' : 'attributes',
+        host: node === text ? source : node.getAttribute('aria-label'),
+      }));
+      income = { key, scope, text, label, fields, stale: false };
+      incomes.set(key, income);
+    }
+    for (const field of income.fields) {
+      const display = !value ? field.host : field.node === scope ? incomeLabel(key, value) : value;
+      if (field.owned && field.applied === display) continue;
+      // 同步隐藏、换页与宿主重写都不能放行下一次写入。
+      if (
+        !write(income, field, display) ||
+        !currentDocument() ||
+        !sameIncome(income, verifiedIncome(shape(), key))
+      )
+        return maskIncome(income);
+      if (field.node === text && value) lastIncome.set(scope, value);
+    }
   }
   function yuebaoShape() {
     const matches = Array.from(doc.querySelectorAll('#amountView'));
