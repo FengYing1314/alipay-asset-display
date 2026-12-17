@@ -21,6 +21,52 @@ public class DisplayTargetsTest {
     }
 
     @Test
+    public void yesterdayIncomeRequiresItsOwnTitleAndAmountResources() {
+        String income = DisplayTargets.WEALTH + "fh_tv_assets_yesterday_num";
+        String title = DisplayTargets.WEALTH + "fh_tv_assets_yesterday_title";
+        assertTrue(DisplayTargets.isAmountResource(income));
+        assertTrue(DisplayTargets.isTitleResource(title));
+        assertEquals(title, DisplayTargets.titleResource(income));
+        assertEquals(
+                DisplayTargets.TOTAL_TITLE,
+                DisplayTargets.titleResource(DisplayTargets.TOTAL_AMOUNT));
+        assertEquals(
+                DisplayTargets.CARD_TITLE,
+                DisplayTargets.titleResource(DisplayTargets.CARD_AMOUNT));
+        assertEquals(DisplayConfig.Kind.WEALTH_INCOME, DisplayTargets.wealthKind(income, "昨日收益"));
+        assertNull(DisplayTargets.wealthKind(income, "昨日体验收益"));
+        assertNull(DisplayTargets.wealthKind(income, "今日更新"));
+        assertNull(DisplayTargets.wealthKind(income, "昨日收益(元)"));
+        assertNull(DisplayTargets.wealthKind(DisplayTargets.TOTAL_AMOUNT, "昨日收益"));
+        assertNull(
+                DisplayTargets.wealthKind(DisplayTargets.WEALTH + "asset_horizon_profile", "昨日收益"));
+        assertFalse(
+                DisplayTargets.isConfigured(
+                        DisplayConfig.disabled(), DisplayConfig.Kind.WEALTH_INCOME));
+    }
+
+    @Test
+    public void onlyYesterdayIncomeAcceptsSignedNativeAmounts() {
+        DisplayConfig.Kind income = DisplayConfig.Kind.WEALTH_INCOME;
+        for (String text : new String[] {"+1,234.56", "-42.10", "+0.01", "-0.01"}) {
+            assertTrue(DisplayTargets.isHostAmount(income, text, false, false));
+            assertFalse(DisplayTargets.isHostAmount(income, text, true, false));
+            assertFalse(DisplayTargets.isHostAmount(income, text, false, true));
+            assertFalse(DisplayTargets.isVisibleAmount(text));
+            for (DisplayConfig.Kind kind : DisplayTargets.WEALTH_KINDS) {
+                if (kind != income) assertFalse(DisplayTargets.isVisibleAmount(kind, text));
+            }
+        }
+        assertTrue(DisplayTargets.isVisibleAmount(income, "0.00"));
+        for (String text :
+                new String[] {
+                    null, "", "****", "--", "+", "-+", "--1.00", "+1,23.45", "-2.1%", "+ 3.00"
+                }) {
+            assertFalse(text, DisplayTargets.isVisibleAmount(income, text));
+        }
+    }
+
+    @Test
     public void hiddenAndLoadingAmountsRemainUntouched() {
         assertTrue(DisplayTargets.isVisibleAmount("0.00"));
         assertTrue(DisplayTargets.isVisibleAmount("1,234.56"));
@@ -43,12 +89,12 @@ public class DisplayTargetsTest {
 
     @Test
     public void moduleOwnedNumericOutputIsNeverAHostSource() {
-        assertFalse(DisplayTargets.isHostAmount("9,999.99", true));
-        assertFalse(DisplayTargets.isHostAmount("0.00", true));
-        assertTrue(DisplayTargets.isHostAmount("9,999.99", false));
-        assertFalse(DisplayTargets.isHostAmount("9,999.99", false, true));
-        assertTrue(DisplayTargets.isHostAmount("9,999.99", false, false));
-        assertFalse(DisplayTargets.isHostAmount("****", false));
-        assertFalse(DisplayTargets.isHostAmount("--", false));
+        DisplayConfig.Kind kind = DisplayConfig.Kind.TOTAL;
+        assertFalse(DisplayTargets.isHostAmount(kind, "9,999.99", true, false));
+        assertFalse(DisplayTargets.isHostAmount(kind, "0.00", true, false));
+        assertTrue(DisplayTargets.isHostAmount(kind, "9,999.99", false, false));
+        assertFalse(DisplayTargets.isHostAmount(kind, "9,999.99", false, true));
+        assertFalse(DisplayTargets.isHostAmount(kind, "****", false, false));
+        assertFalse(DisplayTargets.isHostAmount(kind, "--", false, false));
     }
 }

@@ -130,7 +130,7 @@ final class NativeDisplaySession {
         DisplayConfig snapshot = config.get();
         if (!snapshot.enabled) return false;
         Binding binding = bindings.get(target);
-        if (binding == null || !binding.isStrictFrameTarget()) return false;
+        if (binding == null || !binding.isStrictFrameTarget(snapshot)) return false;
         DrawFacts facts = binding.collectDrawFacts(snapshot);
         if (snapshot.diagnostics)
             drawCounts.computeIfAbsent(binding.kind, ignored -> new DrawCounts()).record(facts);
@@ -168,7 +168,9 @@ final class NativeDisplaySession {
         }
         if (DisplayTargets.isTitleResource(name) && isDescendantOrSelf(view, root)) {
             onHostStructureChanged(view);
-        } else if (DisplayTargets.isAmountResource(name) && identifyAmountKind(view) != null) {
+        } else if (DisplayTargets.isAmountResource(name)) {
+            DisplayConfig.Kind kind = identifyAmountKind(view);
+            if (kind == null || !DisplayTargets.isConfigured(config.get(), kind)) return;
             if (reconciling || !bindingDepths.isEmpty()) schedule();
             else reconcileBindings();
         }
@@ -404,10 +406,7 @@ final class NativeDisplaySession {
                         ? TraceState.ROOT_NONE
                         : wealthRootCount == 1 ? TraceState.ROOT_ONE : TraceState.ROOT_MULTIPLE,
                 null);
-        for (DisplayConfig.Kind kind :
-                new DisplayConfig.Kind[] {
-                    DisplayConfig.Kind.TOTAL, DisplayConfig.Kind.YUEBAO, DisplayConfig.Kind.FUND
-                }) {
+        for (DisplayConfig.Kind kind : DisplayTargets.WEALTH_KINDS) {
             int count = candidateCounts.getOrDefault(kind, 0);
             trace(
                     count == 0
@@ -418,6 +417,11 @@ final class NativeDisplaySession {
         }
         for (TextView text : new ArrayList<>(bindings.keySet())) {
             Binding binding = bindings.get(text);
+            if (binding != null && !DisplayTargets.isConfigured(snapshot, binding.kind)) {
+                bindings.remove(text);
+                binding.close(matches.get(text) == binding.kind && binding.matchesIdentity());
+                continue;
+            }
             if (binding != null
                     && (matches.get(text) != binding.kind || !binding.matchesIdentity())) {
                 IdentityStatus status = binding.assessIdentity();
@@ -445,6 +449,7 @@ final class NativeDisplaySession {
         }
         for (Map.Entry<TextView, DisplayConfig.Kind> entry : matches.entrySet()) {
             if (closed || closing) return;
+            if (!DisplayTargets.isConfigured(snapshot, entry.getValue())) continue;
             observeTarget.accept(entry.getKey());
             Binding binding = bindings.get(entry.getKey());
             if (binding == null) {
@@ -584,11 +589,11 @@ final class NativeDisplaySession {
                         for (Binding binding : new ArrayList<>(bindings.values())) {
                             if (closed
                                     || bindings.get(binding.view) != binding
-                                    || !binding.isStrictFrameTarget()
+                                    || !binding.isStrictFrameTarget(snapshot)
                                     || !isVisuallyEligible(binding.view)) continue;
                             binding.sealFields(snapshot);
-                            if (!binding.isStrictFrameTarget() || !isVisuallyEligible(binding.view))
-                                continue;
+                            if (!binding.isStrictFrameTarget(snapshot)
+                                    || !isVisuallyEligible(binding.view)) continue;
                             DrawFacts facts = binding.collectDrawFacts(snapshot);
                             if (!facts.layoutSafe) {
                                 layoutUnsafe = true;
@@ -857,7 +862,7 @@ final class NativeDisplaySession {
             TraceText textState =
                     binding == null
                             ? TraceText.NONE
-                            : classifyTraceText(binding.view.getText(), textMarker);
+                            : classifyTraceText(binding.kind, binding.view.getText(), textMarker);
             boolean sizePositive =
                     binding != null && binding.view.getWidth() > 0 && binding.view.getHeight() > 0;
             boolean globalVisibleRectNonempty =
@@ -886,6 +891,8 @@ final class NativeDisplaySession {
                             + candidateCounts.getOrDefault(DisplayConfig.Kind.YUEBAO, 0)
                             + " fundCandidates="
                             + candidateCounts.getOrDefault(DisplayConfig.Kind.FUND, 0)
+                            + " incomeCandidates="
+                            + candidateCounts.getOrDefault(DisplayConfig.Kind.WEALTH_INCOME, 0)
                             + " canRender="
                             + (binding != null && binding.state.canRender())
                             + " sameValueEchoBlocked="
@@ -949,10 +956,7 @@ final class NativeDisplaySession {
 
     private void traceDrawCounts() {
         if (!isTracingEnabled()) return;
-        for (DisplayConfig.Kind kind :
-                new DisplayConfig.Kind[] {
-                    DisplayConfig.Kind.TOTAL, DisplayConfig.Kind.YUEBAO, DisplayConfig.Kind.FUND
-                }) {
+        for (DisplayConfig.Kind kind : DisplayTargets.WEALTH_KINDS) {
             DrawCounts value = drawCounts.get(kind);
             if (value == null) value = new DrawCounts();
             Log.i(
@@ -993,11 +997,12 @@ final class NativeDisplaySession {
         }
     }
 
-    private static TraceText classifyTraceText(CharSequence value, boolean moduleMarker) {
+    private static TraceText classifyTraceText(
+            DisplayConfig.Kind kind, CharSequence value, boolean moduleMarker) {
         String text = value == null ? "" : value.toString();
         boolean masked = text.matches("[*＊●•·]{2,}");
         if (moduleMarker) return masked ? TraceText.MODULE_MASK : TraceText.MODULE_TEXT;
-        if (DisplayTargets.isVisibleAmount(text)) return TraceText.AMOUNT;
+        if (DisplayTargets.isVisibleAmount(kind, text)) return TraceText.AMOUNT;
         if (masked) return TraceText.MASK;
         if (text.isEmpty() || "--".equals(text)) return TraceText.PLACEHOLDER;
         return TraceText.OTHER;
@@ -1011,19 +1016,17 @@ final class NativeDisplaySession {
         String id = resourceName(view);
         if (!DisplayTargets.isAmountResource(id) || !isDescendantOrSelf(view, root)) return null;
         if (findNamedAncestor(view, DisplayTargets.WEALTH_ROOT) == null) return null;
-        boolean card = DisplayTargets.CARD_AMOUNT.equals(id);
         View container = findAmountContainer(view);
         if (container == null) return null;
         ArrayList<View> labels =
-                findViewsByResourceName(
-                        container, card ? DisplayTargets.CARD_TITLE : DisplayTargets.TOTAL_TITLE);
+                findViewsByResourceName(container, DisplayTargets.titleResource(id));
         ArrayList<View> amounts = findViewsByResourceName(container, id);
         if (labels.size() != 1 || amounts.size() != 1 || !(labels.get(0) instanceof TextView label))
             return null;
         return DisplayTargets.wealthKind(id, label.getText().toString());
     }
 
-    private static View findAmountContainer(TextView view) {
+    static View findAmountContainer(TextView view) {
         return findNamedAncestor(
                 view,
                 DisplayTargets.WEALTH
@@ -1123,6 +1126,7 @@ final class NativeDisplaySession {
     private final class Binding {
         final TextView view;
         final DisplayConfig.Kind kind;
+        final String amountResource;
         final View wealthIdentity;
         final View containerIdentity;
         final View bindingOwner;
@@ -1154,6 +1158,7 @@ final class NativeDisplaySession {
         Binding(TextView view, DisplayConfig.Kind kind) {
             this.view = view;
             this.kind = kind;
+            amountResource = resourceName(view);
             wealthIdentity = findNamedAncestor(view, DisplayTargets.WEALTH_ROOT);
             containerIdentity = findAmountContainer(view);
             bindingOwner = findBindingOwner(view);
@@ -1175,7 +1180,7 @@ final class NativeDisplaySession {
                     new DisplayValueState<>(
                             copyDisplayText(view.getText()),
                             copyDisplayText(view.getContentDescription()),
-                            DisplayTargets.isVisibleAmount(view.getText().toString()),
+                            DisplayTargets.isVisibleAmount(kind, view.getText().toString()),
                             DisplayTargets.isHiddenDescription(view.getContentDescription()));
             state.hostPrivacy(isPrivacyHidden(view));
             if (layoutScope != null) layoutScope.addOnLayoutChangeListener(layoutListener);
@@ -1196,7 +1201,10 @@ final class NativeDisplaySession {
             boolean delayedEcho = !derivedFromModule && lastOutput.rejectsUnowned(value.toString());
             boolean visible =
                     DisplayTargets.isHostAmount(
-                            value.toString(), derivedFromModule, pendingModuleEcho || delayedEcho);
+                            kind,
+                            value.toString(),
+                            derivedFromModule,
+                            pendingModuleEcho || delayedEcho);
             state.hostText(visible ? copyDisplayText(value) : null, visible);
             if (visible && state.canRender()) lastOutput.acceptHost(value.toString(), false);
             if (delayedEcho) trace(TraceState.AMBIGUOUS_TEXT_ECHO, this);
@@ -1206,7 +1214,7 @@ final class NativeDisplaySession {
                             ? TraceState.HOST_TEXT_MODULE_COPY
                             : visible
                                     ? TraceState.HOST_TEXT_AMOUNT
-                                    : classifyTraceText(value, false) == TraceText.MASK
+                                    : classifyTraceText(kind, value, false) == TraceText.MASK
                                             ? TraceState.HOST_TEXT_MASK
                                             : TraceState.HOST_TEXT_OTHER,
                     this);
@@ -1268,7 +1276,7 @@ final class NativeDisplaySession {
 
         void render(DisplayConfig snapshot) {
             if (released || bindings.get(view) != this) return;
-            if (!snapshot.enabled) {
+            if (!snapshot.enabled || !DisplayTargets.isConfigured(snapshot, kind)) {
                 bindings.remove(view);
                 close(matchesIdentity());
                 return;
@@ -1319,6 +1327,7 @@ final class NativeDisplaySession {
                     CharSequence current = view.getText();
                     boolean visible =
                             DisplayTargets.isHostAmount(
+                                    kind,
                                     current.toString(),
                                     hasOwnedMarker(current, textMarker),
                                     next.contentEquals(current));
@@ -1373,6 +1382,7 @@ final class NativeDisplaySession {
                     CharSequence current = view.getText();
                     boolean visible =
                             DisplayTargets.isHostAmount(
+                                    kind,
                                     current.toString(),
                                     hasOwnedMarker(current, textMarker),
                                     next.contentEquals(current));
@@ -1477,8 +1487,9 @@ final class NativeDisplaySession {
             return assessIdentity() == IdentityStatus.VALID;
         }
 
-        boolean isStrictFrameTarget() {
+        boolean isStrictFrameTarget(DisplayConfig snapshot) {
             return !released
+                    && DisplayTargets.isConfigured(snapshot, kind)
                     && bindings.get(view) == this
                     && wealthRootCount == 1
                     && wealthRootIdentity == wealthIdentity
@@ -1510,24 +1521,16 @@ final class NativeDisplaySession {
 
         private IdentityStatus assessLocalIdentity() {
             String id = resourceName(view);
-            String expected =
-                    kind == DisplayConfig.Kind.TOTAL
-                            ? DisplayTargets.TOTAL_AMOUNT
-                            : DisplayTargets.CARD_AMOUNT;
-            if (!expected.equals(id)) return IdentityStatus.FIELD_CHANGED;
+            if (!amountResource.equals(id)) return IdentityStatus.FIELD_CHANGED;
             if (findAmountContainer(view) != containerIdentity)
                 return IdentityStatus.CONTAINER_CHANGED;
             ArrayList<View> labels =
-                    findViewsByResourceName(
-                            containerIdentity,
-                            kind == DisplayConfig.Kind.TOTAL
-                                    ? DisplayTargets.TOTAL_TITLE
-                                    : DisplayTargets.CARD_TITLE);
+                    findViewsByResourceName(containerIdentity, DisplayTargets.titleResource(id));
             if (labels.isEmpty()) return IdentityStatus.LABEL_MISSING;
             if (labels.size() > 1) return IdentityStatus.LABEL_DUPLICATE;
             if (!(labels.get(0) instanceof TextView label))
                 return IdentityStatus.LABEL_TYPE_MISMATCH;
-            ArrayList<View> amounts = findViewsByResourceName(containerIdentity, expected);
+            ArrayList<View> amounts = findViewsByResourceName(containerIdentity, id);
             if (amounts.isEmpty()) return IdentityStatus.AMOUNT_MISSING;
             if (amounts.size() > 1) return IdentityStatus.AMOUNT_DUPLICATE;
             return DisplayTargets.wealthKind(id, label.getText().toString()) == kind
@@ -1607,7 +1610,7 @@ final class NativeDisplaySession {
             }
             CharSequence current = view.getText();
             boolean moduleOwned = hasOwnedMarker(current, textMarker);
-            boolean amount = DisplayTargets.isVisibleAmount(current.toString());
+            boolean amount = DisplayTargets.isVisibleAmount(kind, current.toString());
             if (!amount) {
                 // 临时绘制封口保留既有可信来源；真实隐藏已由 state 单独清源。
                 if (PreDrawPolicy.retainTrustedMask(
@@ -1786,7 +1789,7 @@ final class NativeDisplaySession {
             textProof =
                     new BindingTextProof(
                             text,
-                            DisplayTargets.isVisibleAmount(text.toString()),
+                            DisplayTargets.isVisibleAmount(binding.kind, text.toString()),
                             hasOwnedMarker(text, binding.textMarker),
                             privacyEpoch,
                             binding.hostTextRevision);
@@ -1805,7 +1808,7 @@ final class NativeDisplaySession {
                             || !Boolean.FALSE.equals(privacyScopes.get(scope))
                             || binding.assessAnchoredIdentity() != IdentityStatus.VALID)) return;
             CharSequence text = binding.view.getText();
-            boolean amount = DisplayTargets.isVisibleAmount(text.toString());
+            boolean amount = DisplayTargets.isVisibleAmount(binding.kind, text.toString());
             boolean rejectedEcho = binding.lastOutput.isBlocked() && !binding.state.canRender();
             if (!textProof.changedToHostAmount(
                     text,
@@ -1845,7 +1848,7 @@ final class NativeDisplaySession {
             if (binding.view.getText() != textAfter
                     || binding.hostTextRevision != textRevisionAfter
                     || hasOwnedMarker(textAfter, binding.textMarker)
-                    || !DisplayTargets.isVisibleAmount(textAfter.toString())) {
+                    || !DisplayTargets.isVisibleAmount(binding.kind, textAfter.toString())) {
                 binding.pendingVisibleObservation = null;
                 trace(TraceState.BIND_SOURCE_STALE, binding);
                 return;

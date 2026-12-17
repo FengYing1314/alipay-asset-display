@@ -1,5 +1,7 @@
 package io.github.fengying.alipaydisplay;
 
+import static io.github.fengying.alipaydisplay.NativeDisplaySession.findAmountContainer;
+
 import android.app.Activity;
 import android.graphics.Rect;
 import android.text.Layout;
@@ -21,9 +23,6 @@ import java.util.function.Supplier;
 final class NativeFrameAudit {
     private static final String TAG = "AlipayDisplayDiag";
     private static final int MAX_DISCOVERY_VIEWS = 4096;
-    private static final DisplayConfig.Kind[] KINDS = {
-        DisplayConfig.Kind.TOTAL, DisplayConfig.Kind.YUEBAO, DisplayConfig.Kind.FUND
-    };
 
     private final Activity activity;
     private final View root;
@@ -60,7 +59,7 @@ final class NativeFrameAudit {
         this.config = config;
         this.configReady = configReady;
         this.probe = probe;
-        for (DisplayConfig.Kind kind : KINDS) {
+        for (DisplayConfig.Kind kind : DisplayTargets.WEALTH_KINDS) {
             activeCounts.put(kind, new NativeFrameAuditState.Counts());
             pausedCounts.put(kind, new NativeFrameAuditState.Counts());
         }
@@ -136,7 +135,8 @@ final class NativeFrameAudit {
             if (complete && rootCount == 1) {
                 EnumMap<DisplayConfig.Kind, NativeFrameAuditState.Counts> counts =
                         countsForPhase(phase);
-                for (DisplayConfig.Kind kind : KINDS) {
+                for (DisplayConfig.Kind kind : DisplayTargets.WEALTH_KINDS) {
+                    if (!DisplayTargets.isConfigured(snapshot, kind)) continue;
                     Target target = targets.get(kind);
                     if (target == null) continue;
                     if (identifyStrictAmountKind(target.view, wealthRoot) != kind
@@ -214,7 +214,7 @@ final class NativeFrameAudit {
             }
             enqueueChildren(current, pending);
         }
-        for (DisplayConfig.Kind kind : KINDS) {
+        for (DisplayConfig.Kind kind : DisplayTargets.WEALTH_KINDS) {
             if (candidateCounts.getOrDefault(kind, 0) != 1) targets.remove(kind);
         }
     }
@@ -229,7 +229,7 @@ final class NativeFrameAudit {
         CharSequence text = target.getText();
         facts.textMatches = expected != null && expected.contentEquals(text);
         facts.textMasked = isMaskedValue(text);
-        facts.textNumeric = DisplayTargets.isVisibleAmount(text.toString());
+        facts.textNumeric = DisplayTargets.isVisibleAmount(kind, text.toString());
         facts.textDigits = containsDigits(text);
         Layout layout = target.getLayout();
         facts.layoutPresent = layout != null;
@@ -237,7 +237,7 @@ final class NativeFrameAudit {
             CharSequence layoutText = layout.getText();
             facts.layoutMatches = expected != null && expected.contentEquals(layoutText);
             facts.layoutMasked = isMaskedValue(layoutText);
-            facts.layoutNumeric = DisplayTargets.isVisibleAmount(layoutText.toString());
+            facts.layoutNumeric = DisplayTargets.isVisibleAmount(kind, layoutText.toString());
             facts.layoutDigits = containsDigits(layoutText);
         }
         CharSequence description = target.getContentDescription();
@@ -267,7 +267,7 @@ final class NativeFrameAudit {
         try {
             if (!config.get().diagnostics) return;
             reportPhaseBudget(phase, finalReport);
-            for (DisplayConfig.Kind kind : KINDS) {
+            for (DisplayConfig.Kind kind : DisplayTargets.WEALTH_KINDS) {
                 reportTargetCounts(phase, kind, finalReport);
             }
         } catch (RuntimeException | LinkageError ignored) {
@@ -411,11 +411,7 @@ final class NativeFrameAudit {
         View container = findAmountContainer(target);
         if (container == null || !isDescendantOrSelf(container, expectedWealth)) return null;
         ArrayList<View> labels =
-                findViewsByResourceName(
-                        container,
-                        DisplayTargets.CARD_AMOUNT.equals(id)
-                                ? DisplayTargets.CARD_TITLE
-                                : DisplayTargets.TOTAL_TITLE);
+                findViewsByResourceName(container, DisplayTargets.titleResource(id));
         ArrayList<View> amounts = findViewsByResourceName(container, id);
         if (labels == null
                 || amounts == null
@@ -424,16 +420,6 @@ final class NativeFrameAudit {
                 || amounts.get(0) != target
                 || !(labels.get(0) instanceof TextView title)) return null;
         return DisplayTargets.wealthKind(id, title.getText().toString());
-    }
-
-    private static View findAmountContainer(TextView target) {
-        return findNamedAncestor(
-                target,
-                DisplayTargets.WEALTH
-                        + (DisplayTargets.CARD_AMOUNT.equals(
-                                        NativeDisplaySession.resourceName(target))
-                                ? "asset_horizon_title_container"
-                                : "fh_assets_amount_layout"));
     }
 
     private static ArrayList<View> findViewsByResourceName(View root, String name) {
