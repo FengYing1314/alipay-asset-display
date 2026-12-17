@@ -86,16 +86,11 @@
             android:text="@string/settings_amounts_hint" />
 
         <LinearLayout
+            android:id="@+id/settings_amount_rows"
             style="@style/Settings.Card"
             android:layout_marginTop="12dp"
             android:paddingTop="10dp"
-            android:paddingBottom="10dp">
-
-            <include android:id="@+id/settings_balance_row" layout="@layout/item_settings_amount" />
-            <include android:id="@+id/settings_yuebao_row" layout="@layout/item_settings_amount" />
-            <include android:id="@+id/settings_fund_row" layout="@layout/item_settings_amount" />
-            <include android:id="@+id/settings_total_row" layout="@layout/item_settings_amount" />
-        </LinearLayout>
+            android:paddingBottom="10dp" />
 
         <TextView
             style="@style/Settings.Text.Body"
@@ -113,15 +108,11 @@
             android:text="@string/settings_income_hint" />
 
         <LinearLayout
+            android:id="@+id/settings_income_rows"
             style="@style/Settings.Card"
             android:layout_marginTop="12dp"
             android:paddingTop="10dp"
-            android:paddingBottom="10dp">
-
-            <include android:id="@+id/settings_wealth_income_row" layout="@layout/item_settings_amount" />
-            <include android:id="@+id/settings_total_income_row" layout="@layout/item_settings_amount" />
-            <include android:id="@+id/settings_fund_income_row" layout="@layout/item_settings_amount" />
-        </LinearLayout>
+            android:paddingBottom="10dp" />
 
         <TextView
             style="@style/Settings.Text.Body"

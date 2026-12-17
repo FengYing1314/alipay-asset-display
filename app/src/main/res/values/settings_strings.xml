@@ -19,11 +19,14 @@
     <string name="settings_total">总资产（元）</string>
     <string name="settings_amount_placeholder">0.00</string>
     <string name="settings_amount_rules">支持 0～999,999,999.99，最多两位小数。请使用普通数字，不含逗号。</string>
-    <string name="settings_income_title">昨日收益（选填）</string>
-    <string name="settings_income_hint">各页独立设置，留空保留原显示。可填正数、负数或零，最多九位整数、两位小数。</string>
+    <string name="settings_income_title">收益（选填）</string>
+    <string name="settings_income_hint">各项独立设置，留空保留原显示。可填正数、负数或零，最多九位整数、两位小数。</string>
     <string name="settings_wealth_income">理财首页昨日收益（元）</string>
     <string name="settings_total_income">总资产详情昨日收益（元）</string>
     <string name="settings_fund_income">基金持有页昨日收益（元）</string>
+    <string name="settings_fund_holding_income">基金持有收益（元）</string>
+    <string name="settings_fund_cumulative_income">基金累计收益（元）</string>
+    <string name="settings_yuebao_cumulative_income">余额宝累计收益（元）</string>
     <string name="settings_income_placeholder">保留原显示</string>
     <string name="settings_compatibility">适用支付宝 12.12.36.8000 和 12.12.66.8000。理财首页、总资产、余额、余额宝和基金持有页还需匹配已适配的页面结构与资源版本。</string>
     <string name="settings_advanced_expand">高级设置 · 展开</string>

@@ -7,6 +7,7 @@ import android.os.Build;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
@@ -17,13 +18,14 @@ import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import io.github.fengying.alipaydisplay.DisplayConfig.Kind;
+
 import java.util.EnumMap;
 import java.util.Objects;
 
 /** 设置页的布局与交互呈现，不持有框架服务或配置存储。 */
 final class SettingsView extends FrameLayout {
-    private final EnumMap<DisplayConfig.Kind, EditText> amounts =
-            new EnumMap<>(DisplayConfig.Kind.class);
+    private final EnumMap<Kind, EditText> amounts = new EnumMap<>(Kind.class);
     private final LinearLayout content;
     private final Switch enabled;
     private final Switch diagnostics;
@@ -49,42 +51,7 @@ final class SettingsView extends FrameLayout {
         advancedToggle = findViewById(R.id.settings_advanced_toggle);
         advancedContent = findViewById(R.id.settings_advanced_content);
 
-        bindAmountInput(
-                DisplayConfig.Kind.BALANCE,
-                R.id.settings_balance_row,
-                R.id.settings_amount_balance,
-                R.string.settings_balance);
-        bindAmountInput(
-                DisplayConfig.Kind.YUEBAO,
-                R.id.settings_yuebao_row,
-                R.id.settings_amount_yuebao,
-                R.string.settings_yuebao);
-        bindAmountInput(
-                DisplayConfig.Kind.FUND,
-                R.id.settings_fund_row,
-                R.id.settings_amount_fund,
-                R.string.settings_fund);
-        bindAmountInput(
-                DisplayConfig.Kind.TOTAL,
-                R.id.settings_total_row,
-                R.id.settings_amount_total,
-                R.string.settings_total);
-        bindAmountInput(
-                DisplayConfig.Kind.WEALTH_INCOME,
-                R.id.settings_wealth_income_row,
-                R.id.settings_amount_wealth_income,
-                R.string.settings_wealth_income);
-        bindAmountInput(
-                DisplayConfig.Kind.TOTAL_INCOME,
-                R.id.settings_total_income_row,
-                R.id.settings_amount_total_income,
-                R.string.settings_total_income);
-        bindAmountInput(
-                DisplayConfig.Kind.FUND_INCOME,
-                R.id.settings_fund_income_row,
-                R.id.settings_amount_fund_income,
-                R.string.settings_fund_income);
-        amounts.get(DisplayConfig.Kind.FUND_INCOME).setImeOptions(EditorInfo.IME_ACTION_DONE);
+        bindAmountInputs();
 
         enabled.setOnCheckedChangeListener((button, checked) -> onEdited.run());
         diagnostics.setOnCheckedChangeListener(
@@ -145,15 +112,15 @@ final class SettingsView extends FrameLayout {
         updateAdvancedToggleLabel();
     }
 
-    String getAmountText(DisplayConfig.Kind kind) {
+    String getAmountText(Kind kind) {
         return amounts.get(kind).getText().toString();
     }
 
-    void setAmountText(DisplayConfig.Kind kind, String value) {
+    void setAmountText(Kind kind, String value) {
         amounts.get(kind).setText(value);
     }
 
-    void setAmountError(DisplayConfig.Kind kind, String message) {
+    void setAmountError(Kind kind, String message) {
         EditText input = amounts.get(kind);
         input.setError(message);
         if (message != null) input.requestFocus();
@@ -186,8 +153,44 @@ final class SettingsView extends FrameLayout {
 
     // 控件绑定与布局辅助
 
-    private void bindAmountInput(DisplayConfig.Kind kind, int rowId, int inputId, int labelId) {
-        View row = findViewById(rowId);
+    private void bindAmountInputs() {
+        bindAmountInput(Kind.BALANCE, R.id.settings_amount_balance, R.string.settings_balance);
+        bindAmountInput(Kind.YUEBAO, R.id.settings_amount_yuebao, R.string.settings_yuebao);
+        bindAmountInput(Kind.FUND, R.id.settings_amount_fund, R.string.settings_fund);
+        bindAmountInput(Kind.TOTAL, R.id.settings_amount_total, R.string.settings_total);
+        bindAmountInput(
+                Kind.WEALTH_INCOME,
+                R.id.settings_amount_wealth_income,
+                R.string.settings_wealth_income);
+        bindAmountInput(
+                Kind.TOTAL_INCOME,
+                R.id.settings_amount_total_income,
+                R.string.settings_total_income);
+        bindAmountInput(
+                Kind.FUND_INCOME, R.id.settings_amount_fund_income, R.string.settings_fund_income);
+        bindAmountInput(
+                Kind.FUND_HOLDING_INCOME,
+                R.id.settings_amount_fund_holding_income,
+                R.string.settings_fund_holding_income);
+        bindAmountInput(
+                Kind.FUND_CUMULATIVE_INCOME,
+                R.id.settings_amount_fund_cumulative_income,
+                R.string.settings_fund_cumulative_income);
+        bindAmountInput(
+                Kind.YUEBAO_CUMULATIVE_INCOME,
+                R.id.settings_amount_yuebao_cumulative_income,
+                R.string.settings_yuebao_cumulative_income);
+        amounts.get(Kind.YUEBAO_CUMULATIVE_INCOME).setImeOptions(EditorInfo.IME_ACTION_DONE);
+    }
+
+    private void bindAmountInput(Kind kind, int inputId, int labelId) {
+        LinearLayout group =
+                findViewById(
+                        kind.isIncome() ? R.id.settings_income_rows : R.id.settings_amount_rows);
+        View row =
+                LayoutInflater.from(getContext())
+                        .inflate(R.layout.item_settings_amount, group, false);
+        group.addView(row);
         TextView label = row.findViewById(R.id.settings_amount_label);
         EditText input = row.findViewById(R.id.settings_amount_input);
         input.setId(inputId);

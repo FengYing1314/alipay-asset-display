@@ -101,6 +101,23 @@ public class DisplayConfigTest {
     }
 
     @Test
+    public void holdingAndCumulativeIncomeAreIndependentOfYesterdayAndEachOther() {
+        Map<String, Object> values = validValues();
+        values.put("fundIncome", "-1.2");
+        values.put("fundHoldingIncome", "2345.67");
+        values.put("fundCumulativeIncome", "-890.12");
+        values.put("yuebaoCumulativeIncome", "0");
+        DisplayConfig config = DisplayConfig.read(preferences(values));
+        assertTrue(config.enabled);
+        assertEquals("-1.20", config.formatted(DisplayConfig.Kind.FUND_INCOME));
+        assertEquals("+2,345.67", config.formatted(DisplayConfig.Kind.FUND_HOLDING_INCOME));
+        assertEquals("-890.12", config.formatted(DisplayConfig.Kind.FUND_CUMULATIVE_INCOME));
+        assertEquals("0.00", config.formatted(DisplayConfig.Kind.YUEBAO_CUMULATIVE_INCOME));
+        assertEquals("", config.formatted(DisplayConfig.Kind.WEALTH_INCOME));
+        assertEquals("0.01", config.formatted(DisplayConfig.Kind.YUEBAO));
+    }
+
+    @Test
     public void incomeStillRejectsInvalidTypesPrecisionAndRange() {
         for (Object invalid :
                 new Object[] {null, 1, true, "+", "- 1", "1,000", "1e1", "-0.001", "+1000000000"}) {

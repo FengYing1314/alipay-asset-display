@@ -68,7 +68,7 @@ public final class DisplayConfig {
         return new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY).toPlainString();
     }
 
-    /** 旧配置没有昨日收益，按留空处理。必填项缺失、类型不符或金额非法时禁用显示。 */
+    /** 旧配置缺少的收益项按留空处理。必填项缺失、类型不符或金额非法时禁用显示。 */
     public static DisplayConfig read(SharedPreferences preferences) {
         if (preferences == null) {
             return disabled();
@@ -114,7 +114,10 @@ public final class DisplayConfig {
         TOTAL("total", false),
         WEALTH_INCOME("wealthIncome", true),
         TOTAL_INCOME("totalIncome", true),
-        FUND_INCOME("fundIncome", true);
+        FUND_INCOME("fundIncome", true),
+        FUND_HOLDING_INCOME("fundHoldingIncome", true),
+        FUND_CUMULATIVE_INCOME("fundCumulativeIncome", true),
+        YUEBAO_CUMULATIVE_INCOME("yuebaoCumulativeIncome", true);
 
         private final String key;
         private final boolean income;
