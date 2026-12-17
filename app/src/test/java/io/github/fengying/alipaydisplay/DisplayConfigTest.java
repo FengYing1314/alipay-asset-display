@@ -65,6 +65,53 @@ public class DisplayConfigTest {
     }
 
     @Test
+    public void oldAndBlankIncomeSettingsPreserveHostDisplay() {
+        Map<String, Object> values = validValues();
+        DisplayConfig old = DisplayConfig.read(preferences(values));
+        assertTrue(old.enabled);
+        for (DisplayConfig.Kind kind : DisplayConfig.Kind.values()) {
+            if (!kind.isIncome()) continue;
+            assertEquals("", old.amount(kind));
+            assertEquals("", old.formatted(kind));
+            assertEquals("", DisplayConfig.disabled().formatted(kind));
+            values.put(kind.key(), " ");
+        }
+        DisplayConfig blank = DisplayConfig.read(preferences(values));
+        assertTrue(blank.enabled);
+        assertEquals("", blank.formatted(DisplayConfig.Kind.TOTAL_INCOME));
+        assertEquals("42.00", blank.formatted(DisplayConfig.Kind.TOTAL));
+    }
+
+    @Test
+    public void signedIncomeIsIndependentForEachPageAndZeroIsNotBlank() {
+        Map<String, Object> values = validValues();
+        values.put("wealthIncome", "+001.2");
+        values.put("totalIncome", "-999999999.99");
+        values.put("fundIncome", "1234");
+        DisplayConfig config = DisplayConfig.read(preferences(values));
+        assertTrue(config.enabled);
+        assertEquals("1.20", config.amount(DisplayConfig.Kind.WEALTH_INCOME));
+        assertEquals("+1.20", config.formatted(DisplayConfig.Kind.WEALTH_INCOME));
+        assertEquals("-999,999,999.99", config.formatted(DisplayConfig.Kind.TOTAL_INCOME));
+        assertEquals("+1,234.00", config.formatted(DisplayConfig.Kind.FUND_INCOME));
+        assertEquals("42.00", config.formatted(DisplayConfig.Kind.TOTAL));
+        values.put("wealthIncome", "-0.0");
+        DisplayConfig zero = DisplayConfig.read(preferences(values));
+        assertEquals("0.00", zero.formatted(DisplayConfig.Kind.WEALTH_INCOME));
+    }
+
+    @Test
+    public void incomeStillRejectsInvalidTypesPrecisionAndRange() {
+        for (Object invalid :
+                new Object[] {null, 1, true, "+", "- 1", "1,000", "1e1", "-0.001", "+1000000000"}) {
+            assertInvalid("fundIncome", invalid);
+        }
+        assertInvalid("total", "-1.00");
+        assertInvalid("balance", "+1.00");
+        assertInvalid("yuebao", "");
+    }
+
+    @Test
     public void invalidSchemaTypeRevisionOrOneAmountDisablesEntireSnapshot() {
         assertFalse(DisplayConfig.read(null).enabled);
         assertFalse(DisplayConfig.read(preferences(new HashMap<>())).enabled);

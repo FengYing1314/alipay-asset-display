@@ -5,6 +5,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Insets;
 import android.os.Build;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.WindowInsets;
@@ -68,7 +69,22 @@ final class SettingsView extends FrameLayout {
                 R.id.settings_total_row,
                 R.id.settings_amount_total,
                 R.string.settings_total);
-        amounts.get(DisplayConfig.Kind.TOTAL).setImeOptions(EditorInfo.IME_ACTION_DONE);
+        bindAmountInput(
+                DisplayConfig.Kind.WEALTH_INCOME,
+                R.id.settings_wealth_income_row,
+                R.id.settings_amount_wealth_income,
+                R.string.settings_wealth_income);
+        bindAmountInput(
+                DisplayConfig.Kind.TOTAL_INCOME,
+                R.id.settings_total_income_row,
+                R.id.settings_amount_total_income,
+                R.string.settings_total_income);
+        bindAmountInput(
+                DisplayConfig.Kind.FUND_INCOME,
+                R.id.settings_fund_income_row,
+                R.id.settings_amount_fund_income,
+                R.string.settings_fund_income);
+        amounts.get(DisplayConfig.Kind.FUND_INCOME).setImeOptions(EditorInfo.IME_ACTION_DONE);
 
         enabled.setOnCheckedChangeListener((button, checked) -> onEdited.run());
         diagnostics.setOnCheckedChangeListener(
@@ -176,6 +192,10 @@ final class SettingsView extends FrameLayout {
         EditText input = row.findViewById(R.id.settings_amount_input);
         input.setId(inputId);
         input.setBackgroundTintList(null);
+        if (kind.isIncome()) {
+            input.setInputType(input.getInputType() | InputType.TYPE_NUMBER_FLAG_SIGNED);
+            input.setHint(R.string.settings_income_placeholder);
+        }
         label.setText(labelId);
         label.setLabelFor(inputId);
         input.addTextChangedListener(

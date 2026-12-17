@@ -15,6 +15,7 @@ public final class DisplayConfig {
     public static final String GROUP = "display";
     public static final int SCHEMA = 1;
     private static final Pattern AMOUNT = Pattern.compile("[0-9]{1,9}(?:\\.[0-9]{1,2})?");
+    private static final Pattern INCOME = Pattern.compile("[+-]?" + AMOUNT.pattern());
 
     public final boolean enabled;
     public final boolean diagnostics;
@@ -29,7 +30,9 @@ public final class DisplayConfig {
     }
 
     public static DisplayConfig disabled() {
-        return new DisplayConfig(false, false, 0L, new String[] {"0.00", "0.00", "0.00", "0.00"});
+        String[] amounts = new String[Kind.values().length];
+        for (Kind kind : Kind.values()) amounts[kind.ordinal()] = kind.defaultAmount();
+        return new DisplayConfig(false, false, 0L, amounts);
     }
 
     public String amount(Kind kind) {
@@ -37,25 +40,35 @@ public final class DisplayConfig {
     }
 
     public String formatted(Kind kind) {
+        String value = amount(kind);
+        if (value.isEmpty()) return "";
+        BigDecimal number = new BigDecimal(value);
         DecimalFormat formatter =
                 new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.US));
         formatter.setRoundingMode(RoundingMode.UNNECESSARY);
-        return formatter.format(new BigDecimal(amount(kind)));
+        if (kind.isIncome() && number.signum() > 0) formatter.setPositivePrefix("+");
+        return formatter.format(number);
     }
 
     /** 接受普通十进制输入，禁止隐式舍入、正负号、逗号和科学计数法。 */
     public static String normalize(String input) {
+        return normalize(input, false);
+    }
+
+    private static String normalize(String input, boolean income) {
         if (input == null) {
             throw new IllegalArgumentException("请输入金额");
         }
         String text = input.trim();
-        if (!AMOUNT.matcher(text).matches()) {
+        if (income && text.isEmpty()) return "";
+        if (!(income ? INCOME : AMOUNT).matcher(text).matches()) {
+            if (income) throw new IllegalArgumentException("收益最多九位整数、两位小数，不含逗号");
             throw new IllegalArgumentException("金额须为 0～999999999.99，最多两位小数，不含逗号");
         }
         return new BigDecimal(text).setScale(2, RoundingMode.UNNECESSARY).toPlainString();
     }
 
-    /** 一次读取完整快照；任何配置缺失、类型不符或非法金额都会禁用显示。 */
+    /** 旧配置没有昨日收益，按留空处理。必填项缺失、类型不符或金额非法时禁用显示。 */
     public static DisplayConfig read(SharedPreferences preferences) {
         if (preferences == null) {
             return disabled();
@@ -72,11 +85,15 @@ public final class DisplayConfig {
             }
             String[] amounts = new String[Kind.values().length];
             for (Kind kind : Kind.values()) {
+                if (kind.isIncome() && !values.containsKey(kind.key())) {
+                    amounts[kind.ordinal()] = kind.defaultAmount();
+                    continue;
+                }
                 Object value = values.get(kind.key());
                 if (!(value instanceof String)) {
                     return disabled();
                 }
-                amounts[kind.ordinal()] = normalize((String) value);
+                amounts[kind.ordinal()] = kind.normalize((String) value);
             }
             // schema 1 的旧配置没有此项；未知类型不允许开启诊断。
             boolean diagnostics = Boolean.TRUE.equals(values.get("diagnostics"));
@@ -91,19 +108,36 @@ public final class DisplayConfig {
     }
 
     public enum Kind {
-        BALANCE("balance"),
-        YUEBAO("yuebao"),
-        FUND("fund"),
-        TOTAL("total");
+        BALANCE("balance", false),
+        YUEBAO("yuebao", false),
+        FUND("fund", false),
+        TOTAL("total", false),
+        WEALTH_INCOME("wealthIncome", true),
+        TOTAL_INCOME("totalIncome", true),
+        FUND_INCOME("fundIncome", true);
 
         private final String key;
+        private final boolean income;
 
-        Kind(String key) {
+        Kind(String key, boolean income) {
             this.key = key;
+            this.income = income;
         }
 
         public String key() {
             return key;
+        }
+
+        public boolean isIncome() {
+            return income;
+        }
+
+        String defaultAmount() {
+            return income ? "" : "0.00";
+        }
+
+        String normalize(String input) {
+            return DisplayConfig.normalize(input, income);
         }
     }
 }

@@ -153,8 +153,7 @@ public final class SettingsActivity extends Activity implements ModuleApp.Listen
         }
         for (DisplayConfig.Kind kind : DisplayConfig.Kind.values()) {
             try {
-                if (!DisplayConfig.normalize(settings.getAmountText(kind))
-                        .equals(config.amount(kind))) {
+                if (!kind.normalize(settings.getAmountText(kind)).equals(config.amount(kind))) {
                     return false;
                 }
             } catch (IllegalArgumentException ignored) {
@@ -175,10 +174,14 @@ public final class SettingsActivity extends Activity implements ModuleApp.Listen
         EnumMap<DisplayConfig.Kind, String> amounts = new EnumMap<>(DisplayConfig.Kind.class);
         for (DisplayConfig.Kind kind : DisplayConfig.Kind.values()) {
             try {
-                amounts.put(kind, DisplayConfig.normalize(settings.getAmountText(kind)));
+                amounts.put(kind, kind.normalize(settings.getAmountText(kind)));
                 settings.setAmountError(kind, null);
             } catch (IllegalArgumentException error) {
-                settings.setAmountError(kind, getString(R.string.settings_invalid_amount));
+                int message =
+                        kind.isIncome()
+                                ? R.string.settings_invalid_income
+                                : R.string.settings_invalid_amount;
+                settings.setAmountError(kind, getString(message));
                 settings.setSaveStatus(R.string.settings_save_invalid);
                 return;
             }
@@ -276,7 +279,7 @@ public final class SettingsActivity extends Activity implements ModuleApp.Listen
         settings.setDisplayEnabled(draft.getBoolean("enabled", false));
         settings.setDiagnosticsEnabled(draft.getBoolean("diagnostics", false));
         for (DisplayConfig.Kind kind : DisplayConfig.Kind.values()) {
-            settings.setAmountText(kind, draft.getString(kind.key(), "0.00"));
+            settings.setAmountText(kind, draft.getString(kind.key(), kind.defaultAmount()));
         }
         rendering = false;
         edited = draft.getBoolean("pending", false);

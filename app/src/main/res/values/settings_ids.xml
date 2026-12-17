@@ -4,4 +4,7 @@
     <item name="settings_amount_yuebao" type="id" />
     <item name="settings_amount_fund" type="id" />
     <item name="settings_amount_total" type="id" />
+    <item name="settings_amount_wealth_income" type="id" />
+    <item name="settings_amount_total_income" type="id" />
+    <item name="settings_amount_fund_income" type="id" />
 </resources>

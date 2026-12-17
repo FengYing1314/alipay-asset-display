@@ -103,6 +103,27 @@
             android:text="@string/settings_amount_rules" />
 
         <TextView
+            style="@style/Settings.Text.Section"
+            android:layout_marginTop="28dp"
+            android:text="@string/settings_income_title" />
+
+        <TextView
+            style="@style/Settings.Text.Body"
+            android:layout_marginTop="6dp"
+            android:text="@string/settings_income_hint" />
+
+        <LinearLayout
+            style="@style/Settings.Card"
+            android:layout_marginTop="12dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp">
+
+            <include android:id="@+id/settings_wealth_income_row" layout="@layout/item_settings_amount" />
+            <include android:id="@+id/settings_total_income_row" layout="@layout/item_settings_amount" />
+            <include android:id="@+id/settings_fund_income_row" layout="@layout/item_settings_amount" />
+        </LinearLayout>
+
+        <TextView
             style="@style/Settings.Text.Body"
             android:layout_marginTop="20dp"
             android:text="@string/settings_compatibility"
