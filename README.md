@@ -8,12 +8,12 @@
 
 <p align="center">
   <a href="https://github.com/FengYing1314/alipay-asset-display/actions/workflows/ci.yml"><img src="https://github.com/FengYing1314/alipay-asset-display/actions/workflows/ci.yml/badge.svg" alt="Checks" /></a>
-  <a href="https://github.com/FengYing1314/alipay-asset-display/releases/tag/v1.1.1"><img src="https://img.shields.io/badge/version-v1.1.1-0F766E" alt="v1.1.1 稳定发行版" /></a>
+  <a href="https://github.com/FengYing1314/alipay-asset-display/releases/tag/v1.1.2"><img src="https://img.shields.io/badge/version-v1.1.2-0F766E" alt="v1.1.2 稳定发行版" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E" alt="MIT 许可证" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/FengYing1314/alipay-asset-display/releases/tag/v1.1.1"><strong>下载 APK</strong></a> ·
+  <a href="https://github.com/FengYing1314/alipay-asset-display/releases/tag/v1.1.2"><strong>下载 APK</strong></a> ·
   <a href="docs/usage.md">使用指南</a> ·
   <a href="#常见问题">常见问题</a> ·
   <a href="https://github.com/FengYing1314/alipay-asset-display/issues/new/choose">问题反馈</a>
@@ -49,7 +49,7 @@
 
 ## 使用与安装
 
-1. 从 [v1.1.1 正式发布页](https://github.com/FengYing1314/alipay-asset-display/releases/tag/v1.1.1) 下载并安装 `alipay-asset-display-v1.1.1.apk`。同签名正式版可直接覆盖升级并保留配置。已安装 Debug 包或旧包名模块的用户，请先阅读[更新与签名](docs/usage.md#更新与签名)。
+1. 从 [v1.1.2 正式发布页](https://github.com/FengYing1314/alipay-asset-display/releases/tag/v1.1.2) 下载并安装 `alipay-asset-display-v1.1.2.apk`。从 `v1.1.1` 或更早版本迁移时，请先记录配置并按[包名迁移步骤](docs/usage.md#从旧包名迁移)操作。
 2. 在 LSPosed 中启用“支付宝资产显示修改”，作用域勾选 **支付宝**。
 3. 完全退出并重新打开支付宝，使模块随新进程加载。
 4. 打开模块设置，确认框架连接，填写四项金额，需要时展开对应页面填写收益。打开页顶开关，点击 **保存配置**。
@@ -59,7 +59,7 @@
 
 ### 获取正式发行版
 
-[Release 页面](https://github.com/FengYing1314/alipay-asset-display/releases/tag/v1.1.1) 提供 APK、`SHA256SUMS` 和 `SIGNING-CERTIFICATE.txt`，分别用于安装、核对文件完整性和核对发行签名证书指纹。仓库也保留 [发行证书信息](SIGNING-CERTIFICATE.txt)，操作方法见 [下载与校验](docs/usage.md#下载与校验)。
+[Release 页面](https://github.com/FengYing1314/alipay-asset-display/releases/tag/v1.1.2) 提供 APK、`SHA256SUMS` 和 `SIGNING-CERTIFICATE.txt`，分别用于安装、核对文件完整性和核对发行签名证书指纹。仓库也保留 [发行证书信息](SIGNING-CERTIFICATE.txt)，操作方法见 [下载与校验](docs/usage.md#下载与校验)。
 
 从 v1.0.0 起，正式 Release 使用固定发行密钥。历史 v0.1.0 和 Actions 构建仍为 Debug 签名，不能直接覆盖迁移到新 Release 签名；请先记录配置，再按 [迁移说明](docs/usage.md#更新与签名) 自行处理已有安装。
 
@@ -69,7 +69,7 @@
 
 ### 从旧包名迁移
 
-旧包名 `io.github.fengying.alipaydisplaydemo` 与当前包名 `io.github.fengying.alipaydisplay` 是两个独立应用，配置不会自动继承。请按 [迁移步骤](docs/usage.md#从旧包名迁移) 记录配置、停用旧模块并重新启用新模块。
+`v1.1.2` 使用新包名 `io.github.fengying1314.alipaydisplay`。已发布的 `v1.1.1` APK 使用 `io.github.fengying.alipaydisplay`。切换包名时，请按 [迁移步骤](docs/usage.md#从旧包名迁移) 记录配置、停用原模块并配置新模块。
 
 ## 常见问题
 

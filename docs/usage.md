@@ -2,15 +2,15 @@
 
 本指南面向已具备 LSPosed 环境的 Android 用户。模块为已适配的支付宝页面设置本机显示金额，不改变真实资产、账户数据、网络响应或支付能力。
 
-当前稳定发行版 `v1.1.1` 需要 Android 9（API 28）及以上，以及具备 API 102 和远程配置能力的 LSPosed。模块按实际页面和字段结构匹配，未测试的支付宝或页面资源版本也会尝试识别。具体条件见[验证与诊断](verification.md#兼容条件)。
+当前稳定发行版 `v1.1.2` 需要 Android 9（API 28）及以上，以及具备 API 102 和远程配置能力的 LSPosed。模块按实际页面和字段结构匹配，未测试的支付宝或页面资源版本也会尝试识别。具体条件见[验证与诊断](verification.md#兼容条件)。
 
-`v1.0.0` 和 `v1.1.0` 正式版可直接覆盖升级至 `v1.1.1`，已保存的配置继续生效。Debug 包和旧包名模块请先阅读[更新与签名](#更新与签名)。
+`v1.1.2` 改用新包名。从 `v1.1.1` 或更早版本迁移时，请按[包名迁移步骤](#从旧包名迁移)重新启用模块并填写配置。
 
 ## 下载与校验
 
-从 [v1.1.1 正式发布页](https://github.com/FengYing1314/alipay-asset-display/releases/tag/v1.1.1) 下载以下文件。
+从 [v1.1.2 正式发布页](https://github.com/FengYing1314/alipay-asset-display/releases/tag/v1.1.2) 下载以下文件。
 
-- `alipay-asset-display-v1.1.1.apk`：使用固定发行密钥签名的 Release 安装包。
+- `alipay-asset-display-v1.1.2.apk`：使用固定发行密钥签名的 Release 安装包。
 - `SHA256SUMS`：发行文件的 SHA-256 校验值。
 - `SIGNING-CERTIFICATE.txt`：发行签名证书的公开指纹信息。
 - `alipay-asset-display-icon.png`：项目图标原图。
@@ -24,7 +24,7 @@ sha256sum -c SHA256SUMS
 确认各项校验结果为 `OK`。安装了 Android SDK Build Tools 的用户还可使用其中的 `apksigner` 检查 APK 签名：
 
 ```bash
-apksigner verify --verbose --print-certs alipay-asset-display-v1.1.1.apk
+apksigner verify --verbose --print-certs alipay-asset-display-v1.1.2.apk
 ```
 
 确认签名验证通过，并将输出的签名证书 SHA-256 摘要与 `SIGNING-CERTIFICATE.txt` 中的对应指纹核对。仓库根目录也提供 [同名证书信息文件](../SIGNING-CERTIFICATE.txt)。文件完整性校验不能代替签名核对，也不能解决旧包签名不兼容；升级前先阅读 [更新与签名](#更新与签名)。
@@ -90,7 +90,7 @@ apksigner verify --verbose --print-certs alipay-asset-display-v1.1.1.apk
 
 从 `v1.0.0` 起，正式 Release 使用固定的专用发行密钥；后续正式版本沿用该签名。历史 `v0.1.0` 预发布包及 Actions 开发构建仍为 Debug 签名，不与正式 Release 签名兼容。不同环境或 CI 运行的 Debug 签名之间也可能不同。
 
-更新前自行记录资产金额、已填收益及开关状态，并核对目标包名 `io.github.fengying.alipaydisplay`、目标版本和发行证书指纹。使用同一发行签名的后续正式版本，可在 Android 允许的版本升级条件下覆盖安装。
+更新前自行记录资产金额、已填收益及开关状态，并核对目标包名、目标版本和发行证书指纹。包名和发行签名均一致，且满足 Android 的版本升级条件时，可以覆盖安装。
 
 从相同包名的旧 Debug 包迁移到正式 Release 时，不能直接覆盖安装：
 
@@ -99,18 +99,18 @@ apksigner verify --verbose --print-certs alipay-asset-display-v1.1.1.apk
 3. 如决定迁移，由你自行卸载旧 Debug 包，再安装 Release APK；项目不会自动卸载或删除已有配置。
 4. 重新启用模块、勾选支付宝作用域，填写并保存配置，再完全退出并重新打开支付宝验证。
 
-卸载可能使本机草稿或框架配置丢失，不要依赖其保留或自动恢复。旧包名 `io.github.fengying.alipaydisplaydemo` 属于另一种迁移，按 [从旧包名迁移](#从旧包名迁移) 操作。
+卸载可能使本机草稿或框架配置丢失。切换包名时按 [从旧包名迁移](#从旧包名迁移) 操作。
 
 项目尚未提供设置导入、导出或自动迁移功能。下载校验通过也不会解决签名不兼容问题。
 
 ## 从旧包名迁移
 
-旧包名为 `io.github.fengying.alipaydisplaydemo`，当前包名为 `io.github.fengying.alipaydisplay`。Android 将两者视作独立应用；新 APK 不会覆盖旧应用，本机草稿和 LSPosed 模块配置不会自动迁移。
+`v1.1.2` 的包名为 `io.github.fengying1314.alipaydisplay`，已发布的 `v1.1.1` APK 包名为 `io.github.fengying.alipaydisplay`，更早的开发包使用过 `io.github.fengying.alipaydisplaydemo`。不同包名会安装为独立应用，本机草稿和 LSPosed 模块配置需手动迁移。
 
-1. 自行记录旧模块的四项显示金额及开关状态。
+1. 自行记录旧模块的四项显示金额、已填写的收益和收益率，以及开关状态。
 2. 在 LSPosed 中停用旧包名模块。
 3. 安装新包名 APK，启用“支付宝资产显示修改”，作用域勾选支付宝。
-4. 打开新模块设置，确认框架连接，重新填写金额及开关状态并保存。
+4. 打开新模块设置，确认框架连接，按记录重新填写并保存配置。
 5. 完全退出并重新打开支付宝，逐页验证显示与停用恢复。
 
 旧模块是否卸载由使用者自行决定；迁移过程中保持旧模块停用，避免两个模块同时生效。新包名当前验证范围见 [当前验证状态](verification.md#当前验证状态)。

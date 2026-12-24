@@ -76,14 +76,15 @@ Web、余额页和文档起始探针复用 `ActiveRenderIdentity`。资源版本
 
 ## 包名与资源布局
 
-应用 ID 和 Java 命名空间统一为 `io.github.fengying.alipaydisplay`。`META-INF/xposed/java_init.list` 指向 `io.github.fengying.alipaydisplay.ModuleEntry`；支付宝作用域仍为 `com.eg.android.AlipayGphone`。
+Android 和 LSPosed 模块仓库使用应用 ID 识别模块。`META-INF/xposed/java_init.list` 使用 Java 类全名指定入口，支付宝作用域为 `com.eg.android.AlipayGphone`。
 
-| 标识                    | 当前值                                              |
-| ----------------------- | --------------------------------------------------- |
-| 应用名称                | 支付宝资产显示修改                                  |
-| 应用 ID / Java 命名空间 | `io.github.fengying.alipaydisplay`                  |
-| LSPosed Java 入口       | `io.github.fengying.alipaydisplay.ModuleEntry`      |
-| 设置页 Activity         | `io.github.fengying.alipaydisplay.SettingsActivity` |
+| 标识              | 当前值                                              |
+| ----------------- | --------------------------------------------------- |
+| 应用名称          | 支付宝资产显示修改                                  |
+| 应用 ID           | `io.github.fengying1314.alipaydisplay`              |
+| Java 命名空间     | `io.github.fengying.alipaydisplay`                  |
+| LSPosed Java 入口 | `io.github.fengying.alipaydisplay.ModuleEntry`      |
+| 设置页 Activity   | `io.github.fengying.alipaydisplay.SettingsActivity` |
 
 ```text
 app/src/main/java/io/github/fengying/alipaydisplay/          模块源码

@@ -1,6 +1,7 @@
 Alipay Asset Display release signing identity
 
-Application ID: io.github.fengying.alipaydisplay
+Application ID since v1.1.2: io.github.fengying1314.alipaydisplay
+Application ID for v1.0.0 through v1.1.1: io.github.fengying.alipaydisplay
 First release: v1.0.0
 Certificate SHA-256: 68:87:63:12:3D:33:8D:AC:C8:19:DB:FD:83:7E:C5:31:0B:CF:72:B2:B1:76:CE:25:BB:D1:37:E5:2F:26:CF:9D
 

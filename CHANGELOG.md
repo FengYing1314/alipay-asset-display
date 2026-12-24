@@ -2,6 +2,10 @@
 
 此文件记录面向使用者和贡献者的变化。`1.0.0` 为首个正式发行版；历史 `0.1.0` 保留为开发预发布版。
 
+## [1.1.2](https://github.com/FengYing1314/alipay-asset-display/releases/tag/v1.1.2) - 2026-12-25
+
+- 将 Android 应用 ID 改为 `io.github.fengying1314.alipaydisplay`，与 LSPosed 模块仓库提交账号前缀一致。已有安装需按 [包名迁移步骤](docs/usage.md#从旧包名迁移) 重新配置。
+
 ## [1.1.1](https://github.com/FengYing1314/alipay-asset-display/releases/tag/v1.1.1) - 2026-12-18
 
 - 取消支付宝和页面资源的版本白名单。仅版本号变化时，已适配的页面仍可按原有结构识别。
